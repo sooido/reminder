@@ -876,9 +876,9 @@ Return ONLY the JSON object.`;
     document.addEventListener('DOMContentLoaded', initApp);
 
     async function initApp() {
-      cacheElements();
-      bindEvents();
       try {
+        cacheElements();
+        bindEvents();
         state.db = await openDatabase();
         await loadSettings();
         await refreshProblems();
@@ -886,14 +886,15 @@ Return ONLY the JSON object.`;
         hydrateEditor(state.editor);
         renderAll();
       } catch (error) {
-        console.error(error);
-        alert('앱 초기화에 실패했습니다. 브라우저가 IndexedDB를 지원하는지 확인해 주세요.');
+        const errorMessage = error && error.message ? error.message : String(error);
+        console.error('App initialization failed:', error);
+        alert('앱 초기화에 실패했습니다.\n원인: ' + errorMessage);
       }
     }
 
     function cacheElements() {
       const ids = [
-        'stats-strip', 'tabs', 'problem-image', 'image-placeholder', 'image-stage', 'image-preview', 'region-canvas',
+        'stats-strip', 'tabs', 'problem-image', 'image-placeholder', 'image-preview-wrap', 'image-stage', 'image-preview', 'region-canvas',
         'single-extract-btn', 'region-mode-btn', 'multi-extract-btn', 'region-mode-banner', 'region-secondary-actions',
         'region-start-btn', 'region-cancel-btn', 'region-extract-btn', 'reset-editor-btn', 'extract-feedback', 'extract-error', 'response-debug-text',
         'multi-review-panel', 'multi-review-meta', 'multi-review-list', 'multi-save-selected-btn', 'multi-save-all-btn', 'multi-clear-results-btn',
@@ -914,36 +915,36 @@ Return ONLY the JSON object.`;
     }
 
     function bindEvents() {
-      els.tabs.addEventListener('click', function(event) {
+      addListener(els.tabs, 'click', function(event) {
         const button = event.target.closest('[data-tab]');
         if (button) switchTab(button.dataset.tab);
       });
 
-      els['problem-image'].addEventListener('change', handleImageSelection);
-      els['image-preview'].addEventListener('load', syncRegionCanvasToImage);
-      els['single-extract-btn'].addEventListener('click', handleSingleExtractClick);
-      els['region-mode-btn'].addEventListener('click', enterRegionMode);
-      els['multi-extract-btn'].addEventListener('click', handleMultiExtractClick);
-      els['region-start-btn'].addEventListener('click', armRegionSelection);
-      els['region-cancel-btn'].addEventListener('click', cancelRegionSelection);
-      els['region-extract-btn'].addEventListener('click', handleRegionExtractClick);
-      els['reset-editor-btn'].addEventListener('click', resetEditor);
-      els['multi-save-selected-btn'].addEventListener('click', saveSelectedMultiResults);
-      els['multi-save-all-btn'].addEventListener('click', saveAllMultiResults);
-      els['multi-clear-results-btn'].addEventListener('click', clearMultiResults);
-      els['add-choice-btn'].addEventListener('click', addChoiceInput);
-      els['duplicate-problem-btn'].addEventListener('click', duplicateEditorProblem);
-      els['problem-form'].addEventListener('submit', saveEditorProblem);
-      els['choices-editor'].addEventListener('input', handleChoiceInput);
-      els['choices-editor'].addEventListener('click', handleChoiceRemove);
-      els['region-canvas'].addEventListener('pointerdown', handleRegionPointerDown);
-      els['region-canvas'].addEventListener('pointermove', handleRegionPointerMove);
-      els['region-canvas'].addEventListener('pointerup', handleRegionPointerUp);
-      els['region-canvas'].addEventListener('pointerleave', handleRegionPointerUp);
-      els['multi-review-list'].addEventListener('change', handleMultiSelectionChange);
+      addListener(els['problem-image'], 'change', handleImageSelection);
+      addListener(els['image-preview'], 'load', syncRegionCanvasToImage);
+      addListener(els['single-extract-btn'], 'click', handleSingleExtractClick);
+      addListener(els['region-mode-btn'], 'click', enterRegionMode);
+      addListener(els['multi-extract-btn'], 'click', handleMultiExtractClick);
+      addListener(els['region-start-btn'], 'click', armRegionSelection);
+      addListener(els['region-cancel-btn'], 'click', cancelRegionSelection);
+      addListener(els['region-extract-btn'], 'click', handleRegionExtractClick);
+      addListener(els['reset-editor-btn'], 'click', resetEditor);
+      addListener(els['multi-save-selected-btn'], 'click', saveSelectedMultiResults);
+      addListener(els['multi-save-all-btn'], 'click', saveAllMultiResults);
+      addListener(els['multi-clear-results-btn'], 'click', clearMultiResults);
+      addListener(els['add-choice-btn'], 'click', addChoiceInput);
+      addListener(els['duplicate-problem-btn'], 'click', duplicateEditorProblem);
+      addListener(els['problem-form'], 'submit', saveEditorProblem);
+      addListener(els['choices-editor'], 'input', handleChoiceInput);
+      addListener(els['choices-editor'], 'click', handleChoiceRemove);
+      addListener(els['region-canvas'], 'pointerdown', handleRegionPointerDown);
+      addListener(els['region-canvas'], 'pointermove', handleRegionPointerMove);
+      addListener(els['region-canvas'], 'pointerup', handleRegionPointerUp);
+      addListener(els['region-canvas'], 'pointerleave', handleRegionPointerUp);
+      addListener(els['multi-review-list'], 'change', handleMultiSelectionChange);
       bindEditorFieldSync();
 
-      els['list-scope-row'].addEventListener('click', function(event) {
+      addListener(els['list-scope-row'], 'click', function(event) {
         const button = event.target.closest('[data-scope]');
         if (!button) return;
         state.listFilters.scope = button.dataset.scope;
@@ -958,30 +959,30 @@ Return ONLY the JSON object.`;
         });
       });
 
-      els['search-input'].addEventListener('input', function(event) {
+      addListener(els['search-input'], 'input', function(event) {
         state.listFilters.search = event.target.value;
         renderList();
       });
-      els['subject-filter'].addEventListener('change', function(event) {
+      addListener(els['subject-filter'], 'change', function(event) {
         state.listFilters.subject = event.target.value;
         renderList();
       });
-      els['tag-filter'].addEventListener('change', function(event) {
+      addListener(els['tag-filter'], 'change', function(event) {
         state.listFilters.tag = event.target.value;
         renderList();
       });
-      els['prioritize-wrong'].addEventListener('change', function(event) {
+      addListener(els['prioritize-wrong'], 'change', function(event) {
         state.listFilters.prioritizeWrong = event.target.checked;
         renderList();
       });
-      els['shuffle-btn'].addEventListener('click', function() {
+      addListener(els['shuffle-btn'], 'click', function() {
         state.listFilters.sort = 'random';
         state.listFilters.randomSeed = Date.now();
         renderList();
       });
-      els['problem-list'].addEventListener('click', handleProblemCardAction);
+      addListener(els['problem-list'], 'click', handleProblemCardAction);
 
-      els['solve-scope-row'].addEventListener('click', function(event) {
+      addListener(els['solve-scope-row'], 'click', function(event) {
         const button = event.target.closest('[data-solve-scope]');
         if (!button) return;
         state.solve.scope = button.dataset.solveScope;
@@ -989,13 +990,13 @@ Return ONLY the JSON object.`;
         syncSolveSelectionAfterFilter();
         renderSolve();
       });
-      els['solve-sort'].addEventListener('change', function(event) {
+      addListener(els['solve-sort'], 'change', function(event) {
         state.solve.sort = event.target.value;
         if (state.solve.sort === 'random') state.solve.randomSeed = Date.now();
         syncSolveSelectionAfterFilter();
         renderSolve();
       });
-      els['solve-random-btn'].addEventListener('click', function() {
+      addListener(els['solve-random-btn'], 'click', function() {
         state.solve.randomSeed = Date.now();
         const pool = getSolveProblems();
         if (!pool.length) {
@@ -1005,35 +1006,35 @@ Return ONLY the JSON object.`;
         const next = pool[Math.floor(Math.random() * pool.length)];
         selectSolveProblem(next.id);
       });
-      els['solve-select'].addEventListener('change', function(event) {
+      addListener(els['solve-select'], 'change', function(event) {
         selectSolveProblem(event.target.value);
       });
-      els['solve-list'].addEventListener('click', function(event) {
+      addListener(els['solve-list'], 'click', function(event) {
         const item = event.target.closest('[data-solve-id]');
         if (item) selectSolveProblem(item.dataset.solveId);
       });
-      els['solve-choice-group'].addEventListener('click', function(event) {
+      addListener(els['solve-choice-group'], 'click', function(event) {
         const button = event.target.closest('[data-choice-value]');
         if (!button) return;
         state.solve.selectedAnswer = button.dataset.choiceValue;
         renderSolveProblem();
       });
-      els['subjective-answer'].addEventListener('input', function(event) {
+      addListener(els['subjective-answer'], 'input', function(event) {
         state.solve.selectedAnswer = event.target.value;
       });
-      els['check-answer-btn'].addEventListener('click', submitSolveAnswer);
-      els['reveal-answer-btn'].addEventListener('click', revealAnswerOnly);
-      els['save-solve-meta-btn'].addEventListener('click', saveSolveMetadata);
-      els['toggle-solve-star-btn'].addEventListener('click', toggleSolveStar);
-      els['open-editor-btn'].addEventListener('click', openCurrentSolveProblemInEditor);
+      addListener(els['check-answer-btn'], 'click', submitSolveAnswer);
+      addListener(els['reveal-answer-btn'], 'click', revealAnswerOnly);
+      addListener(els['save-solve-meta-btn'], 'click', saveSolveMetadata);
+      addListener(els['toggle-solve-star-btn'], 'click', toggleSolveStar);
+      addListener(els['open-editor-btn'], 'click', openCurrentSolveProblemInEditor);
 
-      els['toggle-key-visibility'].addEventListener('click', toggleApiKeyVisibility);
-      els['save-key-btn'].addEventListener('click', saveApiKey);
-      els['save-model-btn'].addEventListener('click', saveModelName);
-      els['delete-key-btn'].addEventListener('click', deleteApiKey);
-      els['export-btn'].addEventListener('click', exportProblems);
-      els['import-file'].addEventListener('change', importProblems);
-      els['clear-all-btn'].addEventListener('click', clearAllData);
+      addListener(els['toggle-key-visibility'], 'click', toggleApiKeyVisibility);
+      addListener(els['save-key-btn'], 'click', saveApiKey);
+      addListener(els['save-model-btn'], 'click', saveModelName);
+      addListener(els['delete-key-btn'], 'click', deleteApiKey);
+      addListener(els['export-btn'], 'click', exportProblems);
+      addListener(els['import-file'], 'change', importProblems);
+      addListener(els['clear-all-btn'], 'click', clearAllData);
     }
 
     function bindEditorFieldSync() {
@@ -1051,23 +1052,28 @@ Return ONLY the JSON object.`;
         'editor-confidence': function(value) { state.editor.confidence = clampNumber(value, 0, 100); }
       };
       Object.keys(syncMap).forEach(function(id) {
-        els[id].addEventListener('input', function(event) {
+        addListener(els[id], 'input', function(event) {
           syncMap[id](event.target.value);
           renderEditorMeta();
         });
-        els[id].addEventListener('change', function(event) {
+        addListener(els[id], 'change', function(event) {
           syncMap[id](event.target.value);
           renderEditorMeta();
         });
       });
-      els['editor-starred'].addEventListener('change', function(event) {
+      addListener(els['editor-starred'], 'change', function(event) {
         state.editor.starred = event.target.checked;
         renderEditorMeta();
       });
-      els['editor-needs-review'].addEventListener('change', function(event) {
+      addListener(els['editor-needs-review'], 'change', function(event) {
         state.editor.needsReview = event.target.checked;
         renderEditorMeta();
       });
+    }
+
+    function addListener(element, eventName, handler) {
+      if (!element || typeof element.addEventListener !== 'function') return;
+      element.addEventListener(eventName, handler);
     }
 
     function createEmptyProblem() {
@@ -1319,14 +1325,16 @@ Return ONLY the JSON object.`;
 
     function renderExtractionMode() {
       const isRegionMode = state.mode === 'region';
-      els['region-secondary-actions'].classList.toggle('active', isRegionMode);
+      if (els['region-secondary-actions']) els['region-secondary-actions'].classList.toggle('active', isRegionMode);
       [['single-extract-btn', state.mode === 'single'], ['region-mode-btn', isRegionMode], ['multi-extract-btn', state.mode === 'multi']].forEach(function(entry) {
         const button = els[entry[0]];
         const active = entry[1];
+        if (!button) return;
         button.classList.toggle('primary', active);
         button.classList.toggle('secondary', !active);
       });
-      els['image-preview-wrap'].closest('.upload-box').classList.toggle('region-mode-active', isRegionMode);
+      const uploadBox = els['image-preview-wrap'] ? els['image-preview-wrap'].closest('.upload-box') : null;
+      if (uploadBox) uploadBox.classList.toggle('region-mode-active', isRegionMode);
       syncRegionCanvasToImage();
     }
 
@@ -1954,6 +1962,7 @@ Return ONLY the JSON object.`;
 
     function setExtractionMessage(message, kind) {
       state.extraction.info = message;
+      if (!els['extract-feedback']) return;
       els['extract-feedback'].textContent = message;
       els['extract-feedback'].classList.remove('hidden', 'info-box', 'warning-box');
       els['extract-feedback'].classList.add(kind === 'warning' ? 'warning-box' : 'info-box');
@@ -1961,12 +1970,14 @@ Return ONLY the JSON object.`;
 
     function clearExtractionError() {
       state.extraction.error = '';
+      if (!els['extract-error']) return;
       els['extract-error'].textContent = '';
       els['extract-error'].classList.add('hidden');
     }
 
     function setExtractionError(message) {
       state.extraction.error = message;
+      if (!els['extract-error']) return;
       els['extract-error'].textContent = message;
       els['extract-error'].classList.remove('hidden');
     }
@@ -1974,12 +1985,13 @@ Return ONLY the JSON object.`;
     function renderMultiReview() {
       const items = state.multi.items || [];
       const hasItems = items.length > 0;
+      if (!els['multi-review-panel'] || !els['multi-review-list']) return;
       els['multi-review-panel'].classList.toggle('hidden', !hasItems);
       if (!hasItems) {
         els['multi-review-list'].innerHTML = '';
         return;
       }
-      els['multi-review-meta'].textContent = 'pageType: ' + state.multi.pageType + ' · 추출 문항 수: ' + items.length;
+      if (els['multi-review-meta']) els['multi-review-meta'].textContent = 'pageType: ' + state.multi.pageType + ' · 추출 문항 수: ' + items.length;
       els['multi-review-list'].innerHTML = items.map(function(problem) {
         const checked = state.multi.selectedIds.includes(problem._multiTempId);
         return [
@@ -2489,8 +2501,8 @@ Return ONLY the JSON object.`;
     }
 
     function populateSettingsInputs() {
-      els['api-key'].value = state.settings.apiKey;
-      els['model-name'].value = state.settings.model;
+      if (els['api-key']) els['api-key'].value = state.settings.apiKey;
+      if (els['model-name']) els['model-name'].value = state.settings.model;
     }
 
     function toggleApiKeyVisibility() {
@@ -2580,7 +2592,7 @@ Return ONLY the JSON object.`;
         'API Key 저장 여부: ' + (state.settings.apiKey ? '저장됨' : '미저장'),
         '모델: ' + escapeHtml(state.settings.model || DEFAULT_MODEL)
       ];
-      els['storage-status'].innerHTML = message.join('<br />');
+      if (els['storage-status']) els['storage-status'].innerHTML = message.join('<br />');
     }
 
     function uniqueValues(items) {
@@ -2638,6 +2650,7 @@ Return ONLY the JSON object.`;
 
     let toastTimer = null;
     function showToast(message) {
+      if (!els['toast']) return;
       els['toast'].textContent = message;
       els['toast'].classList.add('show');
       window.clearTimeout(toastTimer);
