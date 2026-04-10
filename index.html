@@ -65,6 +65,12 @@
     .tab-button:hover, .pill-button:hover, .action-button:hover, .choice-button:hover, .icon-button:hover { transform: translateY(-1px); box-shadow: 0 10px 18px rgba(15,23,42,0.08); }
     .tab-button.active { background: var(--surface-strong); border-color: rgba(37,99,235,0.18); color: var(--accent-strong); box-shadow: 0 12px 22px rgba(37,99,235,0.12); }
     .tab-button:active, .pill-button:active, .action-button:active, .choice-button:active, .icon-button:active { transform: translateY(0); box-shadow: none; }
+    .action-button:disabled, .pill-button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
     .tab-panel { display: none; animation: fadeIn 220ms ease; }
     .tab-panel.active { display: block; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(8px);} to { opacity: 1; transform: translateY(0);} }
@@ -190,11 +196,41 @@
       border-radius: 22px; padding: 18px; background: rgba(255,255,255,0.92); border: 1px solid var(--line);
       box-shadow: 0 14px 30px rgba(15,23,42,0.05); display: grid; gap: 14px;
     }
+    .problem-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
     .problem-card h3 { margin: 0; font-size: 1.05rem; line-height: 1.5; }
     .problem-card p { margin: 0; color: var(--muted); line-height: 1.65; }
+    .problem-select-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .problem-select-toggle input {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--accent);
+    }
     .card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     .chip { display: inline-flex; align-items: center; border-radius: 999px; padding: 7px 10px; background: rgba(15,23,42,0.06); color: var(--muted); font-size: 0.82rem; }
     .list-summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .list-bulk-toolbar {
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .list-bulk-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
     .solve-list-item {
       padding: 14px 16px; border-radius: 18px; border: 1px solid var(--line); background: rgba(255,255,255,0.88);
       display: grid; gap: 8px; cursor: pointer; transition: transform var(--transition), box-shadow var(--transition), border-color var(--transition);
@@ -220,6 +256,34 @@
     .settings-grid { display: grid; gap: 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .key-input-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; }
     .inline-toggle { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-weight: 600; }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 45;
+      background: rgba(15,23,42,0.36);
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+    .modal-card {
+      width: min(100%, 420px);
+      border-radius: 22px;
+      padding: 22px;
+      background: rgba(255,255,255,0.98);
+      border: 1px solid rgba(255,255,255,0.5);
+      box-shadow: var(--shadow-lg);
+      display: grid;
+      gap: 14px;
+    }
+    .modal-card h3, .modal-card p {
+      margin: 0;
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
     .toast {
       position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); background: rgba(15,23,42,0.92); color: #fff;
       padding: 12px 16px; border-radius: 14px; box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none;
@@ -451,6 +515,13 @@
         </div>
 
         <div class="card">
+          <div class="toolbar list-bulk-toolbar">
+            <div class="list-bulk-actions">
+              <button class="action-button secondary" id="toggle-select-all-btn" type="button">전체선택</button>
+              <button class="action-button danger" id="bulk-delete-btn" type="button">선택 삭제</button>
+            </div>
+            <div class="helper" id="selected-count-text">선택된 문제 0개</div>
+          </div>
           <div class="list-summary">
             <div class="helper" id="list-summary-text">문제를 불러오는 중입니다.</div>
             <div class="meta-row" id="list-summary-meta"></div>
@@ -615,6 +686,16 @@
   </div>
 
   <div class="toast" id="toast"></div>
+  <div class="modal-backdrop hidden" id="confirm-dialog">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-message">
+      <h3 id="confirm-dialog-title">삭제 확인</h3>
+      <p class="helper" id="confirm-dialog-message">선택한 문제를 삭제할까요?</p>
+      <div class="modal-actions">
+        <button class="action-button secondary" id="confirm-dialog-cancel" type="button">취소</button>
+        <button class="action-button danger" id="confirm-dialog-confirm" type="button">삭제</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     const SINGLE_OCR_PROMPT = String.raw`You are an OCR and exam-question structuring engine.
@@ -961,6 +1042,9 @@ Return ONLY the JSON object.`;
         prioritizeWrong: false,
         randomSeed: Date.now()
       },
+      listSelection: {
+        selectedProblemIds: new Set()
+      },
       solve: {
         scope: 'review',
         sort: 'random',
@@ -1003,14 +1087,15 @@ Return ONLY the JSON object.`;
         'question-text', 'choices-editor', 'add-choice-btn', 'answer', 'source-image-name', 'explanation',
         'raw-text', 'editor-status', 'editor-confidence', 'editor-starred', 'editor-needs-review',
         'duplicate-problem-btn', 'list-scope-row', 'search-input', 'subject-filter', 'tag-filter',
-        'shuffle-btn', 'prioritize-wrong', 'problem-list', 'list-summary-text', 'list-summary-meta',
+        'shuffle-btn', 'prioritize-wrong', 'toggle-select-all-btn', 'bulk-delete-btn', 'selected-count-text',
+        'problem-list', 'list-summary-text', 'list-summary-meta',
         'solve-scope-row', 'solve-sort', 'solve-random-btn', 'solve-select', 'solve-list',
         'solve-meta-badges', 'solve-empty', 'solve-content', 'solve-question-text', 'solve-choice-group',
         'subjective-answer-wrap', 'subjective-answer', 'check-answer-btn', 'reveal-answer-btn',
         'solve-result', 'solve-edit-answer', 'solve-edit-status', 'save-solve-meta-btn', 'toggle-solve-star-btn',
         'open-editor-btn', 'api-key', 'model-name', 'toggle-key-visibility', 'save-key-btn',
         'save-model-btn', 'delete-key-btn', 'export-btn', 'import-file', 'clear-all-btn',
-        'storage-status', 'toast'
+        'storage-status', 'toast', 'confirm-dialog', 'confirm-dialog-message', 'confirm-dialog-cancel', 'confirm-dialog-confirm'
       ];
       ids.forEach(function(id) { els[id] = document.getElementById(id); });
     }
@@ -1041,6 +1126,8 @@ Return ONLY the JSON object.`;
       els['list-scope-row'].addEventListener('click', function(event) {
         const button = event.target.closest('[data-scope]');
         if (!button) return;
+        const nextScope = button.dataset.scope;
+        if (state.listFilters.scope !== nextScope) clearListSelection();
         state.listFilters.scope = button.dataset.scope;
         renderList();
       });
@@ -1074,7 +1161,18 @@ Return ONLY the JSON object.`;
         state.listFilters.randomSeed = Date.now();
         renderList();
       });
+      els['toggle-select-all-btn'].addEventListener('click', handleToggleSelectAll);
+      els['bulk-delete-btn'].addEventListener('click', handleBulkDelete);
+      els['problem-list'].addEventListener('change', handleProblemSelectionChange);
       els['problem-list'].addEventListener('click', handleProblemCardAction);
+      els['confirm-dialog-cancel'].addEventListener('click', function() { closeConfirmDialog(false); });
+      els['confirm-dialog-confirm'].addEventListener('click', function() { closeConfirmDialog(true); });
+      els['confirm-dialog'].addEventListener('click', function(event) {
+        if (event.target === els['confirm-dialog']) closeConfirmDialog(false);
+      });
+      document.addEventListener('keydown', function(event) {
+        if (event.key === 'Escape' && !els['confirm-dialog'].classList.contains('hidden')) closeConfirmDialog(false);
+      });
 
       els['solve-scope-row'].addEventListener('click', function(event) {
         const button = event.target.closest('[data-solve-scope]');
@@ -2190,8 +2288,11 @@ Return ONLY the JSON object.`;
     // 목록 탭은 필터/정렬/검색 상태를 기반으로 매번 재계산해 그립니다.
     function renderList() {
       const filtered = getFilteredProblems();
+      syncVisibleListSelection(filtered);
       const subjects = uniqueValues(state.problems.map(function(problem) { return problem.subject; }).filter(Boolean));
       const tags = uniqueValues(state.problems.flatMap(function(problem) { return problem.tags; }).filter(Boolean));
+      const selectedIds = getSelectedVisibleProblemIds(filtered);
+      const allVisibleSelected = Boolean(filtered.length) && selectedIds.length === filtered.length;
 
       document.querySelectorAll('#list-scope-row [data-scope]').forEach(function(button) {
         button.classList.toggle('active', button.dataset.scope === state.listFilters.scope);
@@ -2203,9 +2304,14 @@ Return ONLY the JSON object.`;
       setSelectOptions(els['tag-filter'], tags, '전체 태그', state.listFilters.tag);
       els['search-input'].value = state.listFilters.search;
       els['prioritize-wrong'].checked = state.listFilters.prioritizeWrong;
+      els['selected-count-text'].textContent = '선택된 문제 ' + selectedIds.length + '개';
+      els['toggle-select-all-btn'].textContent = allVisibleSelected ? '전체선택 해제' : '전체선택';
+      els['toggle-select-all-btn'].disabled = !filtered.length;
+      els['bulk-delete-btn'].disabled = !selectedIds.length;
       els['list-summary-text'].textContent = filtered.length ? filtered.length + '개의 문제가 표시되고 있습니다.' : '조건에 맞는 문제가 없습니다.';
 
       const meta = ['<span class="chip">전체 ' + state.problems.length + '</span>', '<span class="chip">표시 ' + filtered.length + '</span>'];
+      if (selectedIds.length) meta.push('<span class="chip">선택 ' + selectedIds.length + '</span>');
       if (state.listFilters.sort === 'random') meta.push('<span class="chip">랜덤 순</span>');
       if (state.listFilters.prioritizeWrong) meta.push('<span class="chip">최근 틀린 문제 우선</span>');
       els['list-summary-meta'].innerHTML = meta.join('');
@@ -2222,12 +2328,15 @@ Return ONLY the JSON object.`;
     }
 
     function renderProblemCard(problem) {
+      const problemId = escapeAttribute(problem.id);
       const excerpt = problem.questionText.length > 160 ? problem.questionText.slice(0, 160) + '...' : problem.questionText;
       const accuracy = getAccuracy(problem);
       const tags = problem.tags.slice(0, 4).map(function(tag) { return '<span class="chip">#' + escapeHtml(tag) + '</span>'; }).join('');
       const lastSolved = problem.stats.lastSolvedAt ? formatDate(problem.stats.lastSolvedAt) : '아직 풀이 기록 없음';
+      const isSelected = state.listSelection.selectedProblemIds.has(problem.id);
       return [
         '<article class="problem-card">',
+        '<div class="problem-card-head">',
         '<div class="badge-row">',
         '<span class="badge ' + (problem.status === 'correct' ? 'correct' : 'review') + '">' + (problem.status === 'correct' ? '맞춘 문제' : '다시 볼 문제') + '</span>',
         problem.starred ? '<span class="badge starred">별표</span>' : '',
@@ -2235,19 +2344,86 @@ Return ONLY the JSON object.`;
         problem.questionNumber ? '<span class="badge ghost">' + escapeHtml(problem.questionNumber) + '</span>' : '',
         '<span class="badge ghost">' + escapeHtml(problem.subject || '과목 미지정') + '</span>',
         '</div>',
+        '<label class="problem-select-toggle"><input type="checkbox" data-select-id="' + problemId + '"' + (isSelected ? ' checked' : '') + ' /><span>선택</span></label>',
+        '</div>',
         '<h3>' + escapeHtml(excerpt) + '</h3>',
         '<p>' + escapeHtml(problem.answer ? '정답: ' + problem.answer : '정답 미입력') + '</p>',
         '<div class="meta-row"><span class="chip">시도 ' + problem.stats.attempts + '회</span><span class="chip">정답률 ' + accuracy + '%</span><span class="chip">최근 풀이 ' + escapeHtml(lastSolved) + '</span>' + (isRecentWrong(problem) ? '<span class="chip">최근 오답</span>' : '') + '</div>',
         tags ? '<div class="meta-row">' + tags + '</div>' : '',
         '<div class="card-actions">',
-        '<button class="action-button secondary" data-action="toggle-status" data-id="' + problem.id + '">' + (problem.status === 'correct' ? '다시 볼로' : '맞춘 문제로') + '</button>',
-        '<button class="action-button secondary" data-action="toggle-star" data-id="' + problem.id + '">' + (problem.starred ? '별표 해제' : '별표') + '</button>',
-        '<button class="action-button secondary" data-action="edit" data-id="' + problem.id + '">수정</button>',
-        '<button class="action-button primary" data-action="solve" data-id="' + problem.id + '">다시 풀기</button>',
-        '<button class="action-button danger" data-action="delete" data-id="' + problem.id + '">삭제</button>',
+        '<button class="action-button secondary" data-action="toggle-status" data-id="' + problemId + '">' + (problem.status === 'correct' ? '다시 볼로' : '맞춘 문제로') + '</button>',
+        '<button class="action-button secondary" data-action="toggle-star" data-id="' + problemId + '">' + (problem.starred ? '별표 해제' : '별표') + '</button>',
+        '<button class="action-button secondary" data-action="edit" data-id="' + problemId + '">수정</button>',
+        '<button class="action-button primary" data-action="solve" data-id="' + problemId + '">다시 풀기</button>',
+        '<button class="action-button danger" data-action="delete" data-id="' + problemId + '">삭제</button>',
         '</div>',
         '</article>'
       ].join('');
+    }
+
+    function clearListSelection() {
+      state.listSelection.selectedProblemIds = new Set();
+    }
+
+    function syncVisibleListSelection(filtered) {
+      const visibleIds = new Set(filtered.map(function(problem) { return problem.id; }));
+      const nextSelection = new Set();
+      state.listSelection.selectedProblemIds.forEach(function(id) {
+        if (visibleIds.has(id)) nextSelection.add(id);
+      });
+      state.listSelection.selectedProblemIds = nextSelection;
+    }
+
+    function getSelectedVisibleProblemIds(filtered) {
+      const visibleIds = new Set(filtered.map(function(problem) { return problem.id; }));
+      return Array.from(state.listSelection.selectedProblemIds).filter(function(id) {
+        return visibleIds.has(id);
+      });
+    }
+
+    function handleProblemSelectionChange(event) {
+      const checkbox = event.target.closest('[data-select-id]');
+      if (!checkbox) return;
+      if (checkbox.checked) state.listSelection.selectedProblemIds.add(checkbox.dataset.selectId);
+      else state.listSelection.selectedProblemIds.delete(checkbox.dataset.selectId);
+      renderList();
+    }
+
+    function handleToggleSelectAll() {
+      const filtered = getFilteredProblems();
+      if (!filtered.length) return;
+      const visibleIds = filtered.map(function(problem) { return problem.id; });
+      const allVisibleSelected = visibleIds.every(function(id) {
+        return state.listSelection.selectedProblemIds.has(id);
+      });
+      if (allVisibleSelected) {
+        visibleIds.forEach(function(id) { state.listSelection.selectedProblemIds.delete(id); });
+      } else {
+        visibleIds.forEach(function(id) { state.listSelection.selectedProblemIds.add(id); });
+      }
+      renderList();
+    }
+
+    async function handleBulkDelete() {
+      const filtered = getFilteredProblems();
+      const selectedIds = getSelectedVisibleProblemIds(filtered);
+      if (!selectedIds.length) {
+        showToast('삭제할 문제를 선택하세요');
+        return;
+      }
+      const confirmed = await openConfirmDialog('선택한 문제 ' + selectedIds.length + '개를 삭제할까요?');
+      if (!confirmed) return;
+      for (const problemId of selectedIds) {
+        await dbDelete(STORE_PROBLEMS, problemId);
+      }
+      await refreshProblems();
+      if (selectedIds.includes(state.solve.selectedProblemId)) {
+        state.solve.selectedProblemId = '';
+        state.solve.result = null;
+      }
+      clearListSelection();
+      renderAll();
+      showToast(selectedIds.length + '개의 문제를 삭제했습니다.');
     }
 
     async function handleProblemCardAction(event) {
@@ -2260,6 +2436,7 @@ Return ONLY the JSON object.`;
         if (!confirm('이 문제를 삭제할까요?')) return;
         await dbDelete(STORE_PROBLEMS, problem.id);
         await refreshProblems();
+        state.listSelection.selectedProblemIds.delete(problem.id);
         if (state.solve.selectedProblemId === problem.id) {
           state.solve.selectedProblemId = '';
           state.solve.result = null;
@@ -2738,6 +2915,24 @@ Return ONLY the JSON object.`;
 
     function escapeAttribute(value) {
       return escapeHtml(value).replace(/`/g, '&#96;');
+    }
+
+    let confirmDialogResolver = null;
+    function openConfirmDialog(message) {
+      els['confirm-dialog-message'].textContent = message;
+      els['confirm-dialog'].classList.remove('hidden');
+      els['confirm-dialog-confirm'].focus();
+      return new Promise(function(resolve) {
+        confirmDialogResolver = resolve;
+      });
+    }
+
+    function closeConfirmDialog(result) {
+      if (els['confirm-dialog'].classList.contains('hidden')) return;
+      els['confirm-dialog'].classList.add('hidden');
+      const resolver = confirmDialogResolver;
+      confirmDialogResolver = null;
+      if (resolver) resolver(result);
     }
 
     let toastTimer = null;
