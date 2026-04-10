@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
@@ -109,8 +109,69 @@
     .image-preview-wrap {
       border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: #f8fafc;
       min-height: 220px; display: grid; place-items: center;
+      position: relative;
     }
     .image-preview-wrap img { max-width: 100%; display: block; max-height: 420px; object-fit: contain; }
+    .image-preview-wrap canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: none;
+      touch-action: none;
+    }
+    .image-preview-wrap.region-mode canvas {
+      display: block;
+      cursor: crosshair;
+    }
+    .image-preview-wrap.region-mode img {
+      opacity: 0.28;
+    }
+    .region-status {
+      font-size: 0.88rem;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .multi-review-panel {
+      display: grid;
+      gap: 12px;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: rgba(255,255,255,0.78);
+    }
+    .multi-review-list {
+      display: grid;
+      gap: 10px;
+      max-height: 420px;
+      overflow: auto;
+    }
+    .multi-review-item {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 14px;
+      background: rgba(255,255,255,0.92);
+      display: grid;
+      gap: 10px;
+    }
+    .multi-review-item-header {
+      display: flex;
+      gap: 10px;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+    }
+    .multi-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+    }
+    .multi-review-item p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.65;
+    }
     .image-placeholder, .empty-state { color: var(--muted); text-align: center; line-height: 1.7; padding: 28px 18px; }
     .status-box, .info-box, .warning-box, .error-box { border-radius: 16px; padding: 14px 16px; line-height: 1.6; border: 1px solid transparent; }
     .status-box, .info-box { background: rgba(37,99,235,0.08); border-color: rgba(37,99,235,0.12); color: #1849a9; }
@@ -217,11 +278,36 @@
               <div class="image-preview-wrap" id="image-preview-wrap">
                 <div class="image-placeholder" id="image-placeholder">업로드한 이미지가 여기에 표시됩니다.</div>
                 <img id="image-preview" class="hidden" alt="문제 미리보기" />
+                <canvas id="region-canvas"></canvas>
               </div>
 
               <div class="button-row">
                 <button class="action-button primary" id="extract-btn">텍스트 추출하기</button>
+                <button class="action-button secondary" id="start-region-btn" type="button">영역 선택 시작</button>
+                <button class="action-button secondary" id="confirm-region-btn" type="button">선택 확정</button>
+                <button class="action-button secondary" id="cancel-region-btn" type="button">선택 취소</button>
+                <button class="action-button secondary" id="clear-region-btn" type="button">영역 초기화</button>
+                <button class="action-button primary" id="extract-region-btn" type="button">선택 영역 추출</button>
+                <button class="action-button primary" id="extract-multi-btn" type="button">여러 문제 추출</button>
                 <button class="action-button secondary" id="reset-editor-btn" type="button">새 문제 폼 초기화</button>
+              </div>
+
+              <div class="region-status" id="region-status">영역 추출 모드를 시작하면 이미지 위에서 사각형을 드래그해 선택할 수 있습니다.</div>
+
+              <div class="multi-review-panel hidden" id="multi-review-panel">
+                <div class="section-head" style="margin-bottom: 0;">
+                  <div>
+                    <strong>멀티 추출 결과 검토</strong>
+                    <div class="helper" id="multi-review-summary">검토할 결과가 없습니다.</div>
+                  </div>
+                  <div class="badge-row" id="multi-review-meta"></div>
+                </div>
+                <div class="button-row">
+                  <button class="action-button primary" id="save-selected-multi-btn" type="button">선택 저장</button>
+                  <button class="action-button secondary" id="save-all-multi-btn" type="button">전체 저장</button>
+                  <button class="action-button secondary" id="clear-multi-btn" type="button">결과 지우기</button>
+                </div>
+                <div class="multi-review-list" id="multi-review-list"></div>
               </div>
 
               <div id="extract-feedback" class="info-box hidden"></div>
@@ -245,6 +331,10 @@
 
             <form id="problem-form" class="field-grid">
               <div class="field-grid three">
+                <div class="field">
+                  <label for="question-number">문항 번호</label>
+                  <input class="input" id="question-number" type="text" placeholder="예: 12, Q12, 12." />
+                </div>
                 <div class="field">
                   <label for="question-type">문제 유형</label>
                   <select id="question-type">
@@ -527,7 +617,7 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    const GEMINI_OCR_PROMPT = String.raw`You are an OCR and exam-question structuring engine.
+    const SINGLE_OCR_PROMPT = String.raw`You are an OCR and exam-question structuring engine.
 
 Your task is to read the uploaded image of a test question and return ONLY valid JSON.
 Do not include markdown.
@@ -626,6 +716,212 @@ Before outputting, verify:
 
 Return ONLY the JSON object.`;
 
+    const REGION_OCR_PROMPT = String.raw`You are an OCR and exam-question structuring engine.
+
+The uploaded image is already a cropped target region that is intended to contain one exam question.
+Return ONLY valid JSON.
+Do not include markdown.
+Do not wrap the response in code fences.
+Do not add explanations.
+Do not add notes.
+Do not add any text before or after the JSON.
+
+Read the cropped region as accurately as possible.
+Preserve wording, punctuation, numbering, and line breaks when they matter.
+If some text is unclear, reconstruct cautiously from what is visible, but do not invent content.
+
+Return exactly one JSON object with this schema:
+
+{
+  "questionNumber": "string",
+  "questionType": "multiple-choice | short-answer | unknown",
+  "questionText": "string",
+  "choices": ["string"],
+  "answer": "string",
+  "explanation": "string",
+  "subject": "string",
+  "tags": ["string"],
+  "rawText": "string",
+  "confidence": 0,
+  "needsReview": true
+}
+
+Field rules:
+
+1. questionNumber
+- Extract the visible question number if clearly shown, such as "12", "12.", "Q12", or "No. 12".
+- If no clear question number is visible, return "".
+
+2. questionType
+- Use "multiple-choice" if clear selectable options exist.
+- Use "short-answer" if it is clearly not multiple-choice.
+- Use "unknown" if uncertain.
+
+3. questionText
+- Extract the main question/passage/instruction text from the cropped region.
+- Remove duplicated OCR noise.
+- Keep important numbering that belongs in the visible content.
+
+4. choices
+- Return an array of answer choices in order if visible.
+- If there are no visible choices, return [].
+- Do not merge all options into one string unless unavoidable.
+
+5. answer
+- If the answer is explicitly visible in the cropped region, extract it.
+- If the answer is not visible, return "".
+- Do NOT guess the answer.
+
+6. explanation
+- If an explanation is visible, extract it.
+- If not visible, return "".
+- Do not fabricate explanations.
+
+7. subject
+- Infer only if strongly evident from the cropped region.
+- Otherwise return "".
+
+8. tags
+- Return short useful tags only if strongly inferable.
+- Otherwise return [].
+
+9. rawText
+- Include the broad OCR result as plain text, even if messy.
+
+10. confidence
+- Integer from 0 to 100 representing confidence in the extraction quality.
+
+11. needsReview
+- true if any important part is ambiguous, incomplete, low-confidence, or likely OCR-distorted.
+- false only if the extraction looks very reliable.
+
+Important extraction rules:
+- Assume this crop is the intended target region for one question.
+- Do not hallucinate missing choices.
+- Do not invent the correct answer.
+- If the crop is incomplete or cut off, preserve what is visible and set needsReview=true.
+- If the crop includes only part of a question, structure the visible content as best as possible.
+
+Before outputting, verify:
+- The result is valid JSON
+- No markdown fences
+- No trailing commas
+- All keys exist
+- choices and tags are arrays
+- confidence is a number
+- needsReview is boolean
+
+Return ONLY the JSON object.`;
+
+    const MULTI_OCR_PROMPT = String.raw`You are an OCR and exam-question structuring engine.
+
+Your task is to read one uploaded page image and extract multiple distinct exam questions if they are visible.
+Return ONLY valid JSON.
+Do not include markdown.
+Do not wrap the response in code fences.
+Do not add explanations.
+Do not add notes.
+Do not add any text before or after the JSON.
+
+Analyze the full page and separate clearly distinct questions into individual problem objects.
+Preserve wording, punctuation, numbering, and meaningful line breaks.
+If any part is unclear, reconstruct cautiously from visible text only.
+Do not invent content.
+
+Return exactly one JSON object with this schema:
+
+{
+  "pageType": "single-question | multi-question | unclear",
+  "problems": [
+    {
+      "questionType": "multiple-choice | short-answer | unknown",
+      "questionNumber": "string",
+      "questionText": "string",
+      "choices": ["string"],
+      "answer": "string",
+      "explanation": "string",
+      "subject": "string",
+      "tags": ["string"],
+      "rawText": "string",
+      "confidence": 0,
+      "needsReview": true
+    }
+  ]
+}
+
+Rules:
+
+1. pageType
+- Use "multi-question" if the page clearly contains multiple distinct questions.
+- Use "single-question" if only one question is clearly visible.
+- Use "unclear" if the page structure is ambiguous.
+
+2. problems
+- Return one array item per distinct question.
+- Keep page order from top to bottom, left to right.
+- If only one question is visible, still return it inside the array.
+- If nothing reliable can be extracted, return [] and set pageType="unclear".
+
+3. questionNumber
+- Extract visible question numbers such as "12", "12.", "Q12", or "No. 12" when clearly shown.
+- Otherwise return "".
+
+4. questionType
+- Use "multiple-choice" if clear selectable options exist.
+- Use "short-answer" if it is clearly not multiple-choice.
+- Use "unknown" if uncertain.
+
+5. questionText
+- Extract the main text for that individual question only.
+- Do not merge neighboring questions together unless separation is impossible.
+
+6. choices
+- Return an array of answer choices in order if visible for that question.
+- If there are no visible choices, return [].
+
+7. answer
+- If the answer is explicitly visible for that question, extract it.
+- If not visible, return "".
+- Do NOT guess the answer.
+
+8. explanation
+- If an explanation is visible for that question, extract it.
+- If not visible, return "".
+- Do not fabricate explanations.
+
+9. subject and tags
+- Infer only if strongly evident from the page or the individual question.
+- Otherwise return "" for subject and [] for tags.
+
+10. rawText
+- Include the broad OCR result for that individual question region as plain text, even if messy.
+
+11. confidence
+- Integer from 0 to 100 for that individual question.
+
+12. needsReview
+- true if the question is ambiguous, incomplete, low-confidence, or likely OCR-distorted.
+- false only if the question looks very reliable.
+
+Important extraction rules:
+- Separate neighboring questions cleanly when possible.
+- Do not hallucinate missing choices.
+- Do not invent answers.
+- If the page includes annotations, answer markings, or explanations mixed in, still structure each visible question as best as possible and mark needsReview=true when necessary.
+- If the page is partly cut off, keep only what is visible.
+
+Before outputting, verify:
+- The result is valid JSON
+- No markdown fences
+- No trailing commas
+- pageType exists
+- problems is an array
+- Every problem object contains all required keys
+- confidence is a number
+- needsReview is boolean
+
+Return ONLY the JSON object.`;
+
     const DB_NAME = 'wrong-note-app-db';
     const DB_VERSION = 1;
     const STORE_PROBLEMS = 'problems';
@@ -639,6 +935,21 @@ Return ONLY the JSON object.`;
       problems: [],
       settings: { apiKey: '', model: DEFAULT_MODEL },
       upload: { fileName: '', mimeType: '', dataUrl: '', base64: '' },
+      region: {
+        selecting: false,
+        draftRect: null,
+        confirmedRect: null,
+        pointerStart: null,
+        naturalWidth: 0,
+        naturalHeight: 0,
+        displayWidth: 0,
+        displayHeight: 0
+      },
+      multi: {
+        pageType: '',
+        items: [],
+        selectedIds: []
+      },
       extraction: { loading: false, error: '', info: '', rawResponse: '' },
       editor: createEmptyProblem(),
       listFilters: {
@@ -665,6 +976,7 @@ Return ONLY the JSON object.`;
 
     document.addEventListener('DOMContentLoaded', initApp);
 
+    // 앱 시작 시 저장소, 설정, 화면 상태를 한 번에 복원합니다.
     async function initApp() {
       cacheElements();
       bindEvents();
@@ -683,9 +995,11 @@ Return ONLY the JSON object.`;
 
     function cacheElements() {
       const ids = [
-        'stats-strip', 'tabs', 'problem-image', 'image-placeholder', 'image-preview',
-        'extract-btn', 'reset-editor-btn', 'extract-feedback', 'extract-error', 'response-debug-text',
-        'editor-heading', 'editor-meta-badges', 'problem-form', 'question-type', 'subject', 'tags',
+        'stats-strip', 'tabs', 'problem-image', 'image-placeholder', 'image-preview', 'region-canvas', 'region-status',
+        'extract-btn', 'start-region-btn', 'confirm-region-btn', 'cancel-region-btn', 'clear-region-btn', 'extract-region-btn', 'extract-multi-btn',
+        'reset-editor-btn', 'extract-feedback', 'extract-error', 'response-debug-text',
+        'multi-review-panel', 'multi-review-summary', 'multi-review-meta', 'multi-review-list', 'save-selected-multi-btn', 'save-all-multi-btn', 'clear-multi-btn',
+        'editor-heading', 'editor-meta-badges', 'problem-form', 'question-number', 'question-type', 'subject', 'tags',
         'question-text', 'choices-editor', 'add-choice-btn', 'answer', 'source-image-name', 'explanation',
         'raw-text', 'editor-status', 'editor-confidence', 'editor-starred', 'editor-needs-review',
         'duplicate-problem-btn', 'list-scope-row', 'search-input', 'subject-filter', 'tag-filter',
@@ -709,6 +1023,12 @@ Return ONLY the JSON object.`;
 
       els['problem-image'].addEventListener('change', handleImageSelection);
       els['extract-btn'].addEventListener('click', handleExtractClick);
+      els['start-region-btn'].addEventListener('click', startRegionSelection);
+      els['confirm-region-btn'].addEventListener('click', confirmRegionSelection);
+      els['cancel-region-btn'].addEventListener('click', cancelRegionSelection);
+      els['clear-region-btn'].addEventListener('click', clearRegionSelection);
+      els['extract-region-btn'].addEventListener('click', handleRegionExtractClick);
+      els['extract-multi-btn'].addEventListener('click', handleMultiExtractClick);
       els['reset-editor-btn'].addEventListener('click', resetEditor);
       els['add-choice-btn'].addEventListener('click', addChoiceInput);
       els['duplicate-problem-btn'].addEventListener('click', duplicateEditorProblem);
@@ -716,6 +1036,7 @@ Return ONLY the JSON object.`;
       els['choices-editor'].addEventListener('input', handleChoiceInput);
       els['choices-editor'].addEventListener('click', handleChoiceRemove);
       bindEditorFieldSync();
+      bindRegionCanvasEvents();
 
       els['list-scope-row'].addEventListener('click', function(event) {
         const button = event.target.closest('[data-scope]');
@@ -808,10 +1129,15 @@ Return ONLY the JSON object.`;
       els['export-btn'].addEventListener('click', exportProblems);
       els['import-file'].addEventListener('change', importProblems);
       els['clear-all-btn'].addEventListener('click', clearAllData);
+      els['multi-review-list'].addEventListener('change', handleMultiSelectionChange);
+      els['save-selected-multi-btn'].addEventListener('click', saveSelectedMultiProblems);
+      els['save-all-multi-btn'].addEventListener('click', saveAllMultiProblems);
+      els['clear-multi-btn'].addEventListener('click', clearMultiResults);
     }
 
     function bindEditorFieldSync() {
       const syncMap = {
+        'question-number': function(value) { state.editor.questionNumber = value; },
         'question-type': function(value) { state.editor.questionType = value; },
         'subject': function(value) { state.editor.subject = value; },
         'tags': function(value) { state.editor.tags = parseTags(value); },
@@ -850,6 +1176,7 @@ Return ONLY the JSON object.`;
         updatedAt: '',
         sourceImageName: '',
         imageData: '',
+        questionNumber: '',
         questionType: 'multiple-choice',
         questionText: '',
         choices: ['', '', '', ''],
@@ -877,6 +1204,7 @@ Return ONLY the JSON object.`;
       return JSON.parse(JSON.stringify(problem));
     }
 
+    // 문제와 설정을 분리 저장하기 위해 IndexedDB object store를 나눕니다.
     function openDatabase() {
       return new Promise(function(resolve, reject) {
         const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -969,6 +1297,7 @@ Return ONLY the JSON object.`;
       merged.updatedAt = merged.updatedAt || merged.createdAt;
       merged.sourceImageName = String(merged.sourceImageName || '');
       merged.imageData = String(merged.imageData || '');
+      merged.questionNumber = String(merged.questionNumber || '');
       merged.questionType = normalizeQuestionType(merged.questionType);
       merged.questionText = String(merged.questionText || '');
       merged.choices = Array.isArray(merged.choices) ? merged.choices.map(function(item) { return String(item || ''); }) : [];
@@ -1015,6 +1344,7 @@ Return ONLY the JSON object.`;
       renderList();
       renderSolve();
       renderEditorMeta();
+      renderMultiReview();
       updatePreview();
       updateStorageStatus();
     }
@@ -1046,6 +1376,8 @@ Return ONLY the JSON object.`;
         dataUrl: image.dataUrl,
         base64: image.base64
       };
+      resetRegionState();
+      clearMultiResults(true);
       state.editor.sourceImageName = file.name;
       state.editor.imageData = image.dataUrl;
       hydrateEditor(state.editor);
@@ -1071,37 +1403,272 @@ Return ONLY the JSON object.`;
       const hasImage = Boolean(state.editor.imageData);
       els['image-preview'].classList.toggle('hidden', !hasImage);
       els['image-placeholder'].classList.toggle('hidden', hasImage);
-      if (hasImage) els['image-preview'].src = state.editor.imageData;
-      else els['image-preview'].removeAttribute('src');
+      if (hasImage) {
+        els['image-preview'].src = state.editor.imageData;
+        window.requestAnimationFrame(syncRegionCanvasToImage);
+      } else {
+        els['image-preview'].removeAttribute('src');
+        resetRegionState();
+      }
+      renderRegionUi();
     }
 
-    async function handleExtractClick() {
+    function bindRegionCanvasEvents() {
+      const canvas = els['region-canvas'];
+      canvas.addEventListener('pointerdown', handleRegionPointerDown);
+      canvas.addEventListener('pointermove', handleRegionPointerMove);
+      canvas.addEventListener('pointerup', handleRegionPointerUp);
+      canvas.addEventListener('pointerleave', handleRegionPointerUp);
+    }
+
+    function startRegionSelection() {
+      if (!state.upload.dataUrl) {
+        setExtractionError('문제 사진을 먼저 업로드해 주세요.');
+        return;
+      }
+      state.region.selecting = true;
+      state.region.draftRect = null;
+      state.region.confirmedRect = null;
+      state.region.pointerStart = null;
+      syncRegionCanvasToImage();
+      renderRegionUi();
+      setExtractionMessage('이미지 위에서 문제 영역을 드래그해 선택한 뒤 선택 확정을 눌러 주세요.', 'info');
+    }
+
+    function confirmRegionSelection() {
+      if (!state.region.draftRect) {
+        showToast('먼저 이미지 위에서 영역을 드래그해 주세요.');
+        return;
+      }
+      state.region.confirmedRect = Object.assign({}, state.region.draftRect);
+      state.region.selecting = false;
+      drawRegionCanvas();
+      renderRegionUi();
+      setExtractionMessage('선택 영역을 확정했습니다. 선택 영역 추출 버튼으로 OCR을 실행할 수 있습니다.', 'info');
+    }
+
+    function cancelRegionSelection() {
+      state.region.selecting = false;
+      state.region.draftRect = null;
+      state.region.pointerStart = null;
+      drawRegionCanvas();
+      renderRegionUi();
+      setExtractionMessage('영역 선택을 취소했습니다.', 'info');
+    }
+
+    function clearRegionSelection() {
+      state.region.draftRect = null;
+      state.region.confirmedRect = null;
+      state.region.pointerStart = null;
+      state.region.selecting = false;
+      drawRegionCanvas();
+      renderRegionUi();
+      setExtractionMessage('선택 영역을 초기화했습니다.', 'info');
+    }
+
+    function resetRegionState() {
+      state.region = {
+        selecting: false,
+        draftRect: null,
+        confirmedRect: null,
+        pointerStart: null,
+        naturalWidth: 0,
+        naturalHeight: 0,
+        displayWidth: 0,
+        displayHeight: 0
+      };
+      drawRegionCanvas();
+      renderRegionUi();
+    }
+
+    function syncRegionCanvasToImage() {
+      const image = els['image-preview'];
+      const canvas = els['region-canvas'];
+      if (!image || image.classList.contains('hidden') || !image.naturalWidth || !image.naturalHeight) {
+        canvas.width = 0;
+        canvas.height = 0;
+        return;
+      }
+      const rect = image.getBoundingClientRect();
+      const displayWidth = Math.round(rect.width);
+      const displayHeight = Math.round(rect.height);
+      if (!displayWidth || !displayHeight) return;
+      canvas.width = displayWidth;
+      canvas.height = displayHeight;
+      state.region.displayWidth = displayWidth;
+      state.region.displayHeight = displayHeight;
+      state.region.naturalWidth = image.naturalWidth;
+      state.region.naturalHeight = image.naturalHeight;
+      drawRegionCanvas();
+    }
+
+    function drawRegionCanvas() {
+      const canvas = els['region-canvas'];
+      const ctx = canvas.getContext('2d');
+      if (!ctx || !canvas.width || !canvas.height) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const rect = state.region.confirmedRect || state.region.draftRect;
+      if (!rect) return;
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.clearRect(rect.x, rect.y, rect.width, rect.height);
+      ctx.strokeStyle = state.region.confirmedRect ? '#0f9f6e' : '#2563eb';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
+      ctx.fillStyle = state.region.confirmedRect ? 'rgba(15, 159, 110, 0.14)' : 'rgba(37, 99, 235, 0.14)';
+      ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+      ctx.restore();
+    }
+
+    function renderRegionUi() {
+      const wrap = document.getElementById('image-preview-wrap');
+      const hasImage = Boolean(state.upload.dataUrl);
+      const hasDraft = Boolean(state.region.draftRect);
+      const hasConfirmed = Boolean(state.region.confirmedRect);
+      wrap.classList.toggle('region-mode', hasImage && (state.region.selecting || hasDraft || hasConfirmed));
+      els['start-region-btn'].disabled = !hasImage || state.extraction.loading;
+      els['confirm-region-btn'].disabled = !hasDraft || state.extraction.loading;
+      els['cancel-region-btn'].disabled = !state.region.selecting || state.extraction.loading;
+      els['clear-region-btn'].disabled = !hasDraft && !hasConfirmed;
+      els['extract-region-btn'].disabled = !hasConfirmed || state.extraction.loading;
+      els['extract-multi-btn'].disabled = !hasImage || state.extraction.loading;
+
+      if (!hasImage) {
+        els['region-status'].textContent = '영역 추출 모드를 시작하면 이미지 위에서 사각형을 드래그해 선택할 수 있습니다.';
+      } else if (hasConfirmed) {
+        els['region-status'].textContent = '선택 영역이 확정되었습니다. 선택 영역 추출을 눌러 해당 부분만 OCR로 보낼 수 있습니다.';
+      } else if (state.region.selecting) {
+        els['region-status'].textContent = '이미지 위에서 문제 한 개를 감싸는 사각형을 드래그해 선택해 주세요.';
+      } else {
+        els['region-status'].textContent = '현재는 기본 단일 추출 모드입니다. 필요하면 영역 선택 시작을 눌러 특정 문제만 잘라 추출할 수 있습니다.';
+      }
+    }
+
+    function handleRegionPointerDown(event) {
+      if (!state.region.selecting) return;
+      const point = getCanvasPoint(event);
+      state.region.pointerStart = point;
+      state.region.draftRect = { x: point.x, y: point.y, width: 0, height: 0 };
+      drawRegionCanvas();
+    }
+
+    function handleRegionPointerMove(event) {
+      if (!state.region.selecting || !state.region.pointerStart) return;
+      const point = getCanvasPoint(event);
+      state.region.draftRect = normalizeRect(state.region.pointerStart, point, els['region-canvas'].width, els['region-canvas'].height);
+      drawRegionCanvas();
+    }
+
+    function handleRegionPointerUp(event) {
+      if (!state.region.selecting || !state.region.pointerStart) return;
+      const point = getCanvasPoint(event);
+      state.region.draftRect = normalizeRect(state.region.pointerStart, point, els['region-canvas'].width, els['region-canvas'].height);
+      state.region.pointerStart = null;
+      drawRegionCanvas();
+    }
+
+    function getCanvasPoint(event) {
+      const rect = els['region-canvas'].getBoundingClientRect();
+      return {
+        x: clampCoordinate(event.clientX - rect.left, 0, rect.width),
+        y: clampCoordinate(event.clientY - rect.top, 0, rect.height)
+      };
+    }
+
+    function normalizeRect(start, end, maxWidth, maxHeight) {
+      const x = Math.max(0, Math.min(start.x, end.x));
+      const y = Math.max(0, Math.min(start.y, end.y));
+      const width = Math.max(1, Math.min(Math.abs(end.x - start.x), maxWidth - x));
+      const height = Math.max(1, Math.min(Math.abs(end.y - start.y), maxHeight - y));
+      return { x: x, y: y, width: width, height: height };
+    }
+
+    function clampCoordinate(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    async function handleRegionExtractClick() {
+      if (!state.region.confirmedRect) {
+        setExtractionError('선택 영역을 먼저 확정해 주세요.');
+        return;
+      }
+      try {
+        const cropped = await createCroppedUploadFromSelection();
+        await runExtraction({
+          base64: cropped.base64,
+          mimeType: cropped.mimeType,
+          prompt: REGION_OCR_PROMPT,
+          parser: parseGeminiResponse,
+          onSuccess: function(parsed, usedFallback) {
+            applyExtractedProblem(parsed);
+            setExtractionMessage('선택 영역 OCR 결과를 편집 폼에 반영했습니다. 필요한 부분을 수정한 뒤 저장하세요.', usedFallback ? 'warning' : 'info');
+            showToast('선택 영역 OCR 결과를 반영했습니다.');
+          },
+          mode: 'region',
+          buttonId: 'extract-region-btn',
+          loadingText: '선택 영역 추출 중...',
+          defaultButtonText: '선택 영역 추출'
+        });
+      } catch (error) {
+        console.error(error);
+        setExtractionError('선택 영역 준비에 실패했습니다. ' + String(error.message || error));
+      }
+    }
+
+    async function createCroppedUploadFromSelection() {
+      const rect = state.region.confirmedRect;
+      const image = new Image();
+      image.src = state.upload.dataUrl;
+      await image.decode();
+      const scaleX = image.naturalWidth / state.region.displayWidth;
+      const scaleY = image.naturalHeight / state.region.displayHeight;
+      const sx = Math.max(0, Math.round(rect.x * scaleX));
+      const sy = Math.max(0, Math.round(rect.y * scaleY));
+      const sw = Math.max(1, Math.round(rect.width * scaleX));
+      const sh = Math.max(1, Math.round(rect.height * scaleY));
+      const canvas = document.createElement('canvas');
+      canvas.width = sw;
+      canvas.height = sh;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh);
+      const mimeType = state.upload.mimeType || 'image/png';
+      const dataUrl = canvas.toDataURL(mimeType);
+      return { mimeType: mimeType, dataUrl: dataUrl, base64: dataUrl.split(',')[1] };
+    }
+
+    async function runExtraction(options) {
       if (state.extraction.loading) return;
       if (!state.settings.apiKey) {
         setExtractionError('먼저 설정 탭에서 Gemini API Key를 저장해 주세요.');
         switchTab('settings');
         return;
       }
-      if (!state.upload.base64 || !state.upload.mimeType) {
+      if (!options.base64 || !options.mimeType) {
         setExtractionError('문제 사진을 먼저 업로드해 주세요.');
         return;
       }
-
       state.extraction.loading = true;
       clearExtractionError();
-      setExtractionMessage('Gemini에 이미지 OCR 구조화를 요청하는 중입니다. 잠시만 기다려 주세요.', 'info');
-      els['extract-btn'].textContent = '추출 중...';
-      els['extract-btn'].disabled = true;
+      setExtractionMessage(
+        options.mode === 'region'
+          ? '선택한 영역만 Gemini에 전송해 OCR 구조화를 요청하는 중입니다.'
+          : options.mode === 'multi'
+            ? '페이지 전체에서 여러 문제를 한 번에 추출하는 중입니다.'
+          : 'Gemini에 이미지 OCR 구조화를 요청하는 중입니다. 잠시만 기다려 주세요.',
+        'info'
+      );
+      els[options.buttonId].textContent = options.loadingText;
+      els[options.buttonId].disabled = true;
+      renderRegionUi();
 
       try {
-        const rawResponseText = await requestGeminiOcr(state.upload.base64, state.upload.mimeType);
+        const rawResponseText = await requestGeminiOcr(options.base64, options.mimeType, options.prompt);
         state.extraction.rawResponse = rawResponseText;
         els['response-debug-text'].textContent = rawResponseText ? rawResponseText.slice(0, 4000) : '응답 텍스트가 없습니다.';
-        const parseResult = parseGeminiResponse(rawResponseText);
+        const parseResult = options.parser(rawResponseText);
         if (parseResult.parsed) {
-          applyExtractedProblem(parseResult.parsed);
-          setExtractionMessage('OCR 결과를 편집 폼에 반영했습니다. 필요한 부분을 수정한 뒤 저장하세요.', parseResult.usedFallback ? 'warning' : 'info');
-          showToast('OCR 결과를 편집 폼에 반영했습니다.');
+          options.onSuccess(parseResult.parsed, parseResult.usedFallback);
         } else {
           applyManualFallback(rawResponseText);
           setExtractionError('응답 JSON 파싱에 실패했습니다. 수동 입력 모드로 전환했으니 수정 후 저장해 주세요.');
@@ -1114,18 +1681,39 @@ Return ONLY the JSON object.`;
         setExtractionError('API 호출에 실패했습니다. ' + String(error.message || error));
       } finally {
         state.extraction.loading = false;
-        els['extract-btn'].textContent = '텍스트 추출하기';
-        els['extract-btn'].disabled = false;
+        els[options.buttonId].textContent = options.defaultButtonText;
+        els[options.buttonId].disabled = false;
+        renderRegionUi();
       }
     }
 
-    async function requestGeminiOcr(base64, mimeType) {
+    // 이미지 OCR 구조화 요청의 전체 흐름을 관리합니다.
+    async function handleExtractClick() {
+      await runExtraction({
+        base64: state.upload.base64,
+        mimeType: state.upload.mimeType,
+        prompt: SINGLE_OCR_PROMPT,
+        parser: parseGeminiResponse,
+        onSuccess: function(parsed, usedFallback) {
+          applyExtractedProblem(parsed);
+          setExtractionMessage('OCR 결과를 편집 폼에 반영했습니다. 필요한 부분을 수정한 뒤 저장하세요.', usedFallback ? 'warning' : 'info');
+          showToast('OCR 결과를 편집 폼에 반영했습니다.');
+        },
+        mode: 'single',
+        buttonId: 'extract-btn',
+        loadingText: '추출 중...',
+        defaultButtonText: '텍스트 추출하기'
+      });
+    }
+
+    // Gemini REST API는 fetch + inline_data 방식으로 직접 호출합니다.
+    async function requestGeminiOcr(base64, mimeType, promptText) {
       const model = state.settings.model || DEFAULT_MODEL;
       const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
       const payload = {
         contents: [{
           parts: [
-            { text: GEMINI_OCR_PROMPT },
+            { text: promptText },
             { inline_data: { mime_type: mimeType, data: base64 } }
           ]
         }],
@@ -1166,6 +1754,7 @@ Return ONLY the JSON object.`;
       return texts.join('\n').trim();
     }
 
+    // 순수 JSON, 코드펜스, 앞뒤 설명문이 섞인 경우까지 순서대로 파싱을 시도합니다.
     function parseGeminiResponse(rawText) {
       if (!rawText || typeof rawText !== 'string') return { parsed: null, usedFallback: false };
       const attempts = [rawText.trim(), stripCodeFences(rawText).trim(), extractBalancedJsonObject(rawText).trim()].filter(Boolean);
@@ -1173,6 +1762,18 @@ Return ONLY the JSON object.`;
         try {
           const parsed = JSON.parse(attempts[i]);
           return { parsed: normalizeExtractedPayload(parsed, rawText), usedFallback: i > 0 };
+        } catch (error) {}
+      }
+      return { parsed: null, usedFallback: false };
+    }
+
+    function parseGeminiMultiResponse(rawText) {
+      if (!rawText || typeof rawText !== 'string') return { parsed: null, usedFallback: false };
+      const attempts = [rawText.trim(), stripCodeFences(rawText).trim(), extractBalancedJsonObject(rawText).trim()].filter(Boolean);
+      for (let i = 0; i < attempts.length; i += 1) {
+        try {
+          const parsed = JSON.parse(attempts[i]);
+          return { parsed: normalizeMultiExtractedPayload(parsed, rawText), usedFallback: i > 0 };
         } catch (error) {}
       }
       return { parsed: null, usedFallback: false };
@@ -1215,6 +1816,7 @@ Return ONLY the JSON object.`;
       normalized.updatedAt = state.editor.updatedAt || '';
       normalized.sourceImageName = state.upload.fileName || state.editor.sourceImageName || '';
       normalized.imageData = state.upload.dataUrl || state.editor.imageData || '';
+      normalized.questionNumber = String(payload.questionNumber || '').trim();
       normalized.questionType = normalizeQuestionType(payload.questionType);
       normalized.questionText = String(payload.questionText || '').trim();
       normalized.choices = Array.isArray(payload.choices) ? payload.choices.map(function(choice) { return String(choice || '').trim(); }).filter(Boolean) : [];
@@ -1232,7 +1834,153 @@ Return ONLY the JSON object.`;
       return normalized;
     }
 
+    function normalizeMultiExtractedPayload(payload, rawResponseText) {
+      const pageType = payload && typeof payload.pageType === 'string' ? payload.pageType : 'unclear';
+      const problems = payload && Array.isArray(payload.problems) ? payload.problems : [];
+      return {
+        pageType: pageType,
+        problems: problems.map(function(problem, index) {
+          const normalized = normalizeExtractedPayload(problem || {}, rawResponseText);
+          normalized.id = '';
+          normalized.createdAt = '';
+          normalized.updatedAt = '';
+          normalized.stats = createEmptyProblem().stats;
+          normalized._multiTempId = 'multi-' + Date.now() + '-' + index + '-' + Math.random().toString(36).slice(2, 7);
+          return normalized;
+        })
+      };
+    }
+
+    async function handleMultiExtractClick() {
+      await runExtraction({
+        base64: state.upload.base64,
+        mimeType: state.upload.mimeType,
+        prompt: MULTI_OCR_PROMPT,
+        parser: parseGeminiMultiResponse,
+        onSuccess: function(parsed, usedFallback) {
+          state.multi.pageType = parsed.pageType || 'unclear';
+          state.multi.items = parsed.problems || [];
+          state.multi.selectedIds = state.multi.items.map(function(item) { return item._multiTempId; });
+          renderMultiReview();
+          setExtractionMessage('멀티 추출 결과를 검토 목록에 반영했습니다. 저장할 문제를 선택한 뒤 저장하세요.', usedFallback ? 'warning' : 'info');
+          showToast((parsed.problems || []).length + '개의 문제를 검토 목록에 불러왔습니다.');
+        },
+        mode: 'multi',
+        buttonId: 'extract-multi-btn',
+        loadingText: '여러 문제 추출 중...',
+        defaultButtonText: '여러 문제 추출'
+      });
+    }
+
+    function renderMultiReview() {
+      const hasItems = state.multi.items.length > 0;
+      els['multi-review-panel'].classList.toggle('hidden', !hasItems);
+      if (!hasItems) {
+        els['multi-review-summary'].textContent = '검토할 결과가 없습니다.';
+        els['multi-review-meta'].innerHTML = '';
+        els['multi-review-list'].innerHTML = '';
+        return;
+      }
+
+      const selectedCount = state.multi.selectedIds.length;
+      els['multi-review-summary'].textContent = state.multi.items.length + '개 문항이 추출되었습니다. 저장할 항목을 확인해 주세요.';
+      els['multi-review-meta'].innerHTML = [
+        '<span class="badge ghost">pageType: ' + escapeHtml(state.multi.pageType || 'unclear') + '</span>',
+        '<span class="badge ghost">선택 ' + selectedCount + '</span>'
+      ].join('');
+      els['save-selected-multi-btn'].disabled = !selectedCount;
+      els['save-all-multi-btn'].disabled = !state.multi.items.length;
+
+      els['multi-review-list'].innerHTML = state.multi.items.map(function(item, index) {
+        const checked = state.multi.selectedIds.includes(item._multiTempId) ? ' checked' : '';
+        const excerpt = shorten(item.questionText || item.rawText || '내용 없음', 180);
+        return [
+          '<div class="multi-review-item">',
+          '<div class="multi-review-item-header">',
+          '<label class="multi-check"><input type="checkbox" data-multi-id="' + item._multiTempId + '"' + checked + ' />',
+          '<span>' + escapeHtml(item.questionNumber || ('문항 ' + (index + 1))) + '</span></label>',
+          '<div class="badge-row">',
+          '<span class="badge ghost">' + escapeHtml(item.questionType || 'unknown') + '</span>',
+          item.needsReview ? '<span class="badge review">검토 필요</span>' : '<span class="badge correct">양호</span>',
+          item.confidence !== '' ? '<span class="badge ghost">신뢰도 ' + escapeHtml(String(item.confidence)) + '</span>' : '',
+          '</div>',
+          '</div>',
+          '<p>' + escapeHtml(excerpt) + '</p>',
+          '<div class="meta-row">',
+          '<span class="chip">' + escapeHtml(item.subject || '과목 미지정') + '</span>',
+          '<span class="chip">' + escapeHtml(item.answer ? '정답: ' + item.answer : '정답 미표시') + '</span>',
+          item.tags.slice(0, 4).map(function(tag) { return '<span class="chip">#' + escapeHtml(tag) + '</span>'; }).join(''),
+          '</div>',
+          '</div>'
+        ].join('');
+      }).join('');
+    }
+
+    function handleMultiSelectionChange(event) {
+      const input = event.target.closest('[data-multi-id]');
+      if (!input) return;
+      const id = input.dataset.multiId;
+      if (input.checked) {
+        if (!state.multi.selectedIds.includes(id)) state.multi.selectedIds.push(id);
+      } else {
+        state.multi.selectedIds = state.multi.selectedIds.filter(function(item) { return item !== id; });
+      }
+      renderMultiReview();
+    }
+
+    async function saveSelectedMultiProblems() {
+      const selected = state.multi.items.filter(function(item) { return state.multi.selectedIds.includes(item._multiTempId); });
+      if (!selected.length) {
+        showToast('저장할 문제를 먼저 선택해 주세요.');
+        return;
+      }
+      await saveMultiProblems(selected, true);
+    }
+
+    async function saveAllMultiProblems() {
+      if (!state.multi.items.length) {
+        showToast('저장할 멀티 추출 결과가 없습니다.');
+        return;
+      }
+      await saveMultiProblems(state.multi.items, false);
+    }
+
+    async function saveMultiProblems(items, keepUnsavedOnly) {
+      const now = new Date().toISOString();
+      for (let i = 0; i < items.length; i += 1) {
+        const normalized = normalizeProblem(items[i]);
+        normalized.id = generateId();
+        normalized.createdAt = now;
+        normalized.updatedAt = now;
+        normalized.imageData = state.upload.dataUrl || normalized.imageData || '';
+        normalized.sourceImageName = state.upload.fileName || normalized.sourceImageName || '';
+        normalized.stats = createEmptyProblem().stats;
+        await dbPut(STORE_PROBLEMS, normalized);
+      }
+      await refreshProblems();
+      if (keepUnsavedOnly) {
+        const savedIds = items.map(function(item) { return item._multiTempId; });
+        state.multi.items = state.multi.items.filter(function(item) { return !savedIds.includes(item._multiTempId); });
+        state.multi.selectedIds = state.multi.items.map(function(item) { return item._multiTempId; });
+      } else {
+        state.multi.pageType = '';
+        state.multi.items = [];
+        state.multi.selectedIds = [];
+      }
+      renderAll();
+      showToast(items.length + '개의 문제를 저장했습니다.');
+    }
+
+    function clearMultiResults(silent) {
+      state.multi.pageType = '';
+      state.multi.items = [];
+      state.multi.selectedIds = [];
+      renderMultiReview();
+      if (!silent) showToast('멀티 추출 결과를 지웠습니다.');
+    }
+
     function applyExtractedProblem(problem) {
+      clearMultiResults(true);
       state.editor = normalizeProblem(Object.assign({}, state.editor, problem));
       hydrateEditor(state.editor);
       updatePreview();
@@ -1253,6 +2001,7 @@ Return ONLY the JSON object.`;
       const normalized = normalizeProblem(problem);
       state.editor = normalized;
       els['editor-heading'].textContent = normalized.id ? '문제 편집 / 수정' : '문제 편집';
+      els['question-number'].value = normalized.questionNumber;
       els['question-type'].value = normalized.questionType;
       els['subject'].value = normalized.subject;
       els['tags'].value = normalized.tags.join(', ');
@@ -1306,6 +2055,7 @@ Return ONLY the JSON object.`;
       els['editor-meta-badges'].innerHTML = badges.join('');
     }
 
+    // 편집 폼의 현재 값을 검증한 뒤 저장소에 반영합니다.
     async function saveEditorProblem(event) {
       event.preventDefault();
       const draft = collectEditorForm();
@@ -1335,6 +2085,7 @@ Return ONLY the JSON object.`;
 
     function collectEditorForm() {
       const draft = cloneProblem(state.editor);
+      draft.questionNumber = els['question-number'].value.trim();
       draft.questionType = els['question-type'].value;
       draft.subject = els['subject'].value.trim();
       draft.tags = parseTags(els['tags'].value);
@@ -1366,6 +2117,8 @@ Return ONLY the JSON object.`;
       state.editor = createEmptyProblem();
       state.upload = { fileName: '', mimeType: '', dataUrl: '', base64: '' };
       state.extraction.rawResponse = '';
+      resetRegionState();
+      clearMultiResults(true);
       hydrateEditor(state.editor);
       updatePreview();
       els['problem-image'].value = '';
@@ -1434,6 +2187,7 @@ Return ONLY the JSON object.`;
       return items;
     }
 
+    // 목록 탭은 필터/정렬/검색 상태를 기반으로 매번 재계산해 그립니다.
     function renderList() {
       const filtered = getFilteredProblems();
       const subjects = uniqueValues(state.problems.map(function(problem) { return problem.subject; }).filter(Boolean));
@@ -1478,6 +2232,7 @@ Return ONLY the JSON object.`;
         '<span class="badge ' + (problem.status === 'correct' ? 'correct' : 'review') + '">' + (problem.status === 'correct' ? '맞춘 문제' : '다시 볼 문제') + '</span>',
         problem.starred ? '<span class="badge starred">별표</span>' : '',
         problem.needsReview ? '<span class="badge ghost">검토 필요</span>' : '',
+        problem.questionNumber ? '<span class="badge ghost">' + escapeHtml(problem.questionNumber) + '</span>' : '',
         '<span class="badge ghost">' + escapeHtml(problem.subject || '과목 미지정') + '</span>',
         '</div>',
         '<h3>' + escapeHtml(excerpt) + '</h3>',
@@ -1545,6 +2300,8 @@ Return ONLY the JSON object.`;
 
     function openProblemInEditor(problem) {
       state.editor = cloneProblem(problem);
+      resetRegionState();
+      clearMultiResults(true);
       if (problem.imageData) {
         state.upload = {
           fileName: problem.sourceImageName || '',
@@ -1667,6 +2424,7 @@ Return ONLY the JSON object.`;
       const badges = [
         '<span class="badge ' + (problem.status === 'correct' ? 'correct' : 'review') + '">' + (problem.status === 'correct' ? '맞춘 문제' : '다시 볼 문제') + '</span>',
         problem.starred ? '<span class="badge starred">별표</span>' : '',
+        problem.questionNumber ? '<span class="badge ghost">' + escapeHtml(problem.questionNumber) + '</span>' : '',
         '<span class="badge ghost">' + escapeHtml(problem.subject || '과목 미지정') + '</span>',
         '<span class="badge ghost">시도 ' + problem.stats.attempts + '회</span>'
       ];
@@ -1694,6 +2452,7 @@ Return ONLY the JSON object.`;
       renderSolveResult(problem);
     }
 
+    // 정답 확인 시 통계와 상태를 함께 갱신해 복습 우선순위에 반영합니다.
     async function submitSolveAnswer() {
       const problem = state.problems.find(function(item) { return item.id === state.solve.selectedProblemId; });
       if (!problem) return;
@@ -1885,6 +2644,7 @@ Return ONLY the JSON object.`;
       showToast('문제 데이터를 JSON으로 내보냈습니다.');
     }
 
+    // 가져오기는 배열 형태와 { problems: [] } 형태를 모두 허용합니다.
     async function importProblems(event) {
       const file = event.target.files && event.target.files[0];
       if (!file) return;
