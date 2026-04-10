@@ -273,12 +273,13 @@
                 <button class="action-button secondary" id="multi-extract-btn" type="button">전체 추출</button>
               </div>
 
-              <div class="region-mode-banner" id="region-mode-banner">선택영역 추출 모드가 활성화되었습니다. 영역선택 시작을 눌러 드래그로 범위를 지정하세요.</div>
+              <div class="region-mode-banner" id="region-mode-banner">선택영역 추출 모드가 활성화되었습니다. 필요한 블록을 순서대로 선택한 뒤 하나의 문제로 합쳐 추출하세요.</div>
 
               <div class="secondary-actions" id="region-secondary-actions">
                 <div class="button-row">
                   <button class="action-button secondary" id="region-start-btn" type="button">영역선택 시작</button>
-                  <button class="action-button secondary" id="region-cancel-btn" type="button">선택 취소</button>
+                  <button class="action-button secondary" id="region-remove-last-btn" type="button">마지막 영역 제거</button>
+                  <button class="action-button secondary" id="region-clear-btn" type="button">전체 초기화</button>
                   <button class="action-button primary" id="region-extract-btn" type="button">추출 시작</button>
                 </div>
               </div>
@@ -716,8 +717,10 @@ Return ONLY the JSON object.`;
 
     const REGION_OCR_PROMPT = String.raw`You are an OCR and exam-question structuring engine.
 
-Your input image is already a cropped target region for one question.
-Read only the visible question content inside this cropped region and return ONLY valid JSON.
+Your input image is a vertically concatenated image made from multiple user-selected blocks on the same page.
+The blocks are already arranged in user selection order, which represents intended reading order.
+All visible blocks belong to one single problem.
+Read the concatenated image as one problem and return ONLY valid JSON.
 Do not include markdown.
 Do not wrap the response in code fences.
 Do not add explanations.
@@ -741,7 +744,9 @@ Return exactly one JSON object with this schema:
 }
 
 Rules:
-- Treat the cropped image as one intended question region.
+- Treat the vertically concatenated blocks as one intended problem.
+- The blocks may include separated parts such as question stem, passage, choices, answer note, or explanation.
+- Preserve the reading order implied by the concatenation from top to bottom.
 - Extract questionNumber if clearly visible, otherwise return "".
 - Preserve wording, punctuation, numbering, and meaningful line breaks.
 - If part is unclear, reconstruct cautiously from visible text only.
@@ -838,12 +843,13 @@ Return ONLY the JSON object.`;
       upload: { fileName: '', mimeType: '', dataUrl: '', base64: '' },
       extraction: { loading: false, error: '', info: '', rawResponse: '' },
       mode: 'single',
-      selectedRegion: null,
+      selectedRegions: [],
       regionSelection: {
         armed: false,
         dragging: false,
         startX: 0,
-        startY: 0
+        startY: 0,
+        nextId: 1
       },
       multi: {
         pageType: 'unclear',
@@ -896,7 +902,7 @@ Return ONLY the JSON object.`;
       const ids = [
         'stats-strip', 'tabs', 'problem-image', 'image-placeholder', 'image-preview-wrap', 'image-stage', 'image-preview', 'region-canvas',
         'single-extract-btn', 'region-mode-btn', 'multi-extract-btn', 'region-mode-banner', 'region-secondary-actions',
-        'region-start-btn', 'region-cancel-btn', 'region-extract-btn', 'reset-editor-btn', 'extract-feedback', 'extract-error', 'response-debug-text',
+        'region-start-btn', 'region-remove-last-btn', 'region-clear-btn', 'region-extract-btn', 'reset-editor-btn', 'extract-feedback', 'extract-error', 'response-debug-text',
         'multi-review-panel', 'multi-review-meta', 'multi-review-list', 'multi-save-selected-btn', 'multi-save-all-btn', 'multi-clear-results-btn',
         'editor-heading', 'editor-meta-badges', 'problem-form', 'question-type', 'question-number', 'subject', 'tags',
         'question-text', 'choices-editor', 'add-choice-btn', 'answer', 'source-image-name', 'explanation',
@@ -926,7 +932,8 @@ Return ONLY the JSON object.`;
       addListener(els['region-mode-btn'], 'click', enterRegionMode);
       addListener(els['multi-extract-btn'], 'click', handleMultiExtractClick);
       addListener(els['region-start-btn'], 'click', armRegionSelection);
-      addListener(els['region-cancel-btn'], 'click', cancelRegionSelection);
+      addListener(els['region-remove-last-btn'], 'click', removeLastSelectedRegion);
+      addListener(els['region-clear-btn'], 'click', handleClearAllSelectedRegions);
       addListener(els['region-extract-btn'], 'click', handleRegionExtractClick);
       addListener(els['reset-editor-btn'], 'click', resetEditor);
       addListener(els['multi-save-selected-btn'], 'click', saveSelectedMultiResults);
@@ -1286,7 +1293,7 @@ Return ONLY the JSON object.`;
       state.editor.sourceImageName = file.name;
       state.editor.imageData = image.dataUrl;
       state.mode = 'single';
-      clearSelectedRegion(false);
+      clearAllSelectedRegions(false);
       clearMultiResults(false);
       hydrateEditor(state.editor);
       updatePreview();
@@ -1319,7 +1326,7 @@ Return ONLY the JSON object.`;
         window.requestAnimationFrame(syncRegionCanvasToImage);
       } else {
         els['image-preview'].removeAttribute('src');
-        clearSelectedRegion(false);
+        clearAllSelectedRegions(false);
       }
     }
 
@@ -1335,6 +1342,15 @@ Return ONLY the JSON object.`;
       });
       const uploadBox = els['image-preview-wrap'] ? els['image-preview-wrap'].closest('.upload-box') : null;
       if (uploadBox) uploadBox.classList.toggle('region-mode-active', isRegionMode);
+      if (els['region-start-btn']) {
+        els['region-start-btn'].textContent = state.selectedRegions.length ? '다른 영역 추가' : '영역선택 시작';
+      }
+      if (els['region-remove-last-btn']) {
+        els['region-remove-last-btn'].disabled = !state.selectedRegions.length;
+      }
+      if (els['region-clear-btn']) {
+        els['region-clear-btn'].disabled = !state.selectedRegions.length;
+      }
       syncRegionCanvasToImage();
     }
 
@@ -1378,7 +1394,7 @@ Return ONLY the JSON object.`;
       state.mode = 'region';
       state.regionSelection.armed = false;
       clearExtractionError();
-      setExtractionMessage('선택영역 추출 모드입니다. 영역선택 시작을 누른 뒤 이미지에서 드래그하세요.', 'info');
+      setExtractionMessage('선택영역 추출 모드입니다. 필요한 블록을 순서대로 선택하세요.', 'info');
       renderExtractionMode();
     }
 
@@ -1390,21 +1406,38 @@ Return ONLY the JSON object.`;
       state.mode = 'region';
       state.regionSelection.armed = true;
       clearExtractionError();
-      setExtractionMessage('영역 선택이 활성화되었습니다. 이미지 위에서 드래그해 범위를 지정하세요.', 'info');
+      setExtractionMessage(state.selectedRegions.length ? '다음 영역 선택이 활성화되었습니다. 이미지 위에서 드래그하세요.' : '첫 번째 영역 선택이 활성화되었습니다. 이미지 위에서 드래그하세요.', 'info');
       renderExtractionMode();
     }
 
-    function cancelRegionSelection() {
+    function removeLastSelectedRegion() {
+      if (!state.selectedRegions.length) {
+        showToast('제거할 선택 영역이 없습니다.');
+        return;
+      }
+      state.selectedRegions.pop();
+      renumberSelectedRegions();
       state.regionSelection.armed = false;
-      clearSelectedRegion();
-      state.mode = 'single';
+      renderRegionOverlay();
       renderExtractionMode();
-      setExtractionMessage('선택 영역을 취소했습니다.', 'info');
+      setExtractionMessage('마지막 선택 영역을 제거했습니다.', 'info');
     }
 
-    function clearSelectedRegion(skipRender) {
-      state.selectedRegion = null;
+    function handleClearAllSelectedRegions() {
+      if (!state.selectedRegions.length) {
+        showToast('초기화할 선택 영역이 없습니다.');
+        return;
+      }
+      clearAllSelectedRegions();
+      renderExtractionMode();
+      setExtractionMessage('선택한 모든 영역을 초기화했습니다.', 'info');
+    }
+
+    function clearAllSelectedRegions(skipRender) {
+      state.selectedRegions = [];
       state.regionSelection.dragging = false;
+      state.regionSelection.armed = false;
+      state.regionSelection.nextId = 1;
       if (!skipRender) renderRegionOverlay();
     }
 
@@ -1428,30 +1461,55 @@ Return ONLY the JSON object.`;
       context.clearRect(0, 0, canvas.width, canvas.height);
       if (state.mode !== 'region') return;
 
-      const displayRect = draftRect || getDisplayRectFromSelectedRegion();
-      if (!displayRect) return;
-
       context.fillStyle = 'rgba(15, 23, 42, 0.18)';
       context.fillRect(0, 0, canvas.width, canvas.height);
-      context.clearRect(displayRect.x, displayRect.y, displayRect.width, displayRect.height);
-      context.strokeStyle = '#2563eb';
-      context.lineWidth = 2;
-      context.strokeRect(displayRect.x + 0.5, displayRect.y + 0.5, displayRect.width, displayRect.height);
+      getDisplayRectsFromSelectedRegions().forEach(function(item) {
+        drawRegionBox(context, item.rect, item.order);
+      });
+      if (draftRect && draftRect.width > 0 && draftRect.height > 0) {
+        drawRegionBox(context, draftRect, state.selectedRegions.length + 1, true);
+      }
     }
 
-    function getDisplayRectFromSelectedRegion() {
-      const region = state.selectedRegion;
+    function getDisplayRectsFromSelectedRegions() {
       const image = els['image-preview'];
       const canvas = els['region-canvas'];
-      if (!region || !image || !image.naturalWidth || !image.naturalHeight || !canvas.width || !canvas.height) return null;
+      if (!image || !canvas || !image.naturalWidth || !image.naturalHeight || !canvas.width || !canvas.height) return [];
       const scaleX = canvas.width / image.naturalWidth;
       const scaleY = canvas.height / image.naturalHeight;
-      return {
-        x: region.x * scaleX,
-        y: region.y * scaleY,
-        width: region.width * scaleX,
-        height: region.height * scaleY
-      };
+      return state.selectedRegions.map(function(region) {
+        return {
+          id: region.id,
+          order: region.order,
+          rect: {
+            x: region.x * scaleX,
+            y: region.y * scaleY,
+            width: region.width * scaleX,
+            height: region.height * scaleY
+          }
+        };
+      });
+    }
+
+    function drawRegionBox(context, rect, order, isDraft) {
+      context.clearRect(rect.x, rect.y, rect.width, rect.height);
+      context.strokeStyle = isDraft ? '#0ea5e9' : '#2563eb';
+      context.lineWidth = 2;
+      context.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.width, rect.height);
+      const labelText = String(order);
+      context.font = '700 14px system-ui, sans-serif';
+      const textWidth = context.measureText(labelText).width;
+      const labelWidth = textWidth + 18;
+      context.fillStyle = isDraft ? '#0ea5e9' : '#2563eb';
+      context.fillRect(rect.x, Math.max(0, rect.y - 28), labelWidth, 24);
+      context.fillStyle = '#ffffff';
+      context.fillText(labelText, rect.x + 9, Math.max(16, rect.y - 11));
+    }
+
+    function renumberSelectedRegions() {
+      state.selectedRegions = state.selectedRegions.map(function(region, index) {
+        return Object.assign({}, region, { order: index + 1 });
+      });
     }
 
     function handleRegionPointerDown(event) {
@@ -1480,14 +1538,24 @@ Return ONLY the JSON object.`;
       const rect = makeRect(state.regionSelection.startX, state.regionSelection.startY, point.x, point.y);
       const sourceRect = convertDisplayRectToSourceRect(rect);
       if (!sourceRect || sourceRect.width < 24 || sourceRect.height < 24) {
-        clearSelectedRegion();
+        renderRegionOverlay();
         setExtractionError('선택 영역이 너무 작습니다');
         return;
       }
-      state.selectedRegion = sourceRect;
+      state.selectedRegions.push({
+        id: 'region-' + state.regionSelection.nextId,
+        order: state.selectedRegions.length + 1,
+        x: sourceRect.x,
+        y: sourceRect.y,
+        width: sourceRect.width,
+        height: sourceRect.height
+      });
+      state.regionSelection.nextId += 1;
+      state.regionSelection.armed = false;
       clearExtractionError();
-      setExtractionMessage('영역이 선택되었습니다. 추출 시작을 누르면 해당 범위만 OCR합니다.', 'info');
+      setExtractionMessage('영역 ' + state.selectedRegions.length + '개를 선택했습니다. 더 고르려면 영역선택 시작을 다시 누르세요.', 'info');
       renderRegionOverlay();
+      renderExtractionMode();
     }
 
     function getCanvasPoint(event) {
@@ -1525,21 +1593,21 @@ Return ONLY the JSON object.`;
       if (!ensureExtractionReady()) return;
       state.mode = 'region';
       renderExtractionMode();
-      if (!state.selectedRegion) {
+      if (!state.selectedRegions.length) {
         setExtractionError('먼저 영역을 선택하세요');
         return;
       }
-      if (state.selectedRegion.width < 24 || state.selectedRegion.height < 24) {
+      if (state.selectedRegions.some(function(region) { return region.width < 24 || region.height < 24; })) {
         setExtractionError('선택 영역이 너무 작습니다');
         return;
       }
 
       setExtractionBusy(true);
       clearExtractionError();
-      setExtractionMessage('선택한 영역만 잘라서 OCR 추출하는 중입니다.', 'info');
+      setExtractionMessage('선택한 영역들을 순서대로 결합해 OCR 추출하는 중입니다.', 'info');
 
       try {
-        const cropped = await cropSelectedRegionImage();
+        const cropped = await cropSelectedRegionsImage();
         const rawResponseText = await requestGeminiWithPrompt(REGION_OCR_PROMPT, cropped.base64, cropped.mimeType);
         handleSingleLikeExtractionResult(rawResponseText);
       } catch (error) {
@@ -1549,18 +1617,30 @@ Return ONLY the JSON object.`;
       }
     }
 
-    async function cropSelectedRegionImage() {
+    async function cropSelectedRegionsImage() {
       const image = await loadImage(state.upload.dataUrl);
-      const region = state.selectedRegion;
+      const orderedRegions = state.selectedRegions.slice().sort(function(a, b) { return a.order - b.order; });
+      const gap = 16;
       const canvas = document.createElement('canvas');
-      canvas.width = region.width;
-      canvas.height = region.height;
+      canvas.width = orderedRegions.reduce(function(maxWidth, region) {
+        return Math.max(maxWidth, region.width);
+      }, 1);
+      canvas.height = orderedRegions.reduce(function(totalHeight, region, index) {
+        return totalHeight + region.height + (index ? gap : 0);
+      }, 0);
       const context = canvas.getContext('2d');
-      context.drawImage(
-        image,
-        region.x, region.y, region.width, region.height,
-        0, 0, region.width, region.height
-      );
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      let offsetY = 0;
+      orderedRegions.forEach(function(region, index) {
+        context.drawImage(
+          image,
+          region.x, region.y, region.width, region.height,
+          0, offsetY, region.width, region.height
+        );
+        offsetY += region.height;
+        if (index < orderedRegions.length - 1) offsetY += gap;
+      });
       const mimeType = state.upload.mimeType || 'image/png';
       const dataUrl = canvas.toDataURL(mimeType);
       return {
@@ -1614,7 +1694,7 @@ Return ONLY the JSON object.`;
 
     function setExtractionBusy(isBusy) {
       state.extraction.loading = isBusy;
-      ['single-extract-btn', 'region-mode-btn', 'multi-extract-btn', 'region-start-btn', 'region-cancel-btn', 'region-extract-btn', 'multi-save-selected-btn', 'multi-save-all-btn'].forEach(function(id) {
+      ['single-extract-btn', 'region-mode-btn', 'multi-extract-btn', 'region-start-btn', 'region-remove-last-btn', 'region-clear-btn', 'region-extract-btn', 'multi-save-selected-btn', 'multi-save-all-btn'].forEach(function(id) {
         if (els[id]) els[id].disabled = isBusy;
       });
     }
@@ -1629,7 +1709,7 @@ Return ONLY the JSON object.`;
         clearMultiResults(false);
         if (previousMode === 'region') {
           state.mode = 'single';
-          clearSelectedRegion(false);
+          clearAllSelectedRegions(false);
           renderExtractionMode();
         }
         setExtractionMessage('OCR 결과를 편집 폼에 반영했습니다. 필요한 부분을 수정한 뒤 저장하세요.', parseResult.usedFallback ? 'warning' : 'info');
@@ -1638,7 +1718,7 @@ Return ONLY the JSON object.`;
         applyManualFallback(rawResponseText);
         if (previousMode === 'region') {
           state.mode = 'single';
-          clearSelectedRegion(false);
+          clearAllSelectedRegions(false);
           renderExtractionMode();
         }
         setExtractionError('응답 JSON 파싱에 실패했습니다. 수동 입력 모드로 전환했으니 수정 후 저장해 주세요.');
@@ -1933,7 +2013,7 @@ Return ONLY the JSON object.`;
       state.upload = { fileName: '', mimeType: '', dataUrl: '', base64: '' };
       state.extraction.rawResponse = '';
       state.mode = 'single';
-      clearSelectedRegion(false);
+      clearAllSelectedRegions(false);
       clearMultiResults(false);
       hydrateEditor(state.editor);
       updatePreview();
@@ -2203,7 +2283,7 @@ Return ONLY the JSON object.`;
     function openProblemInEditor(problem) {
       state.editor = cloneProblem(problem);
       state.mode = 'single';
-      clearSelectedRegion(false);
+      clearAllSelectedRegions(false);
       clearMultiResults(false);
       if (problem.imageData) {
         state.upload = {
