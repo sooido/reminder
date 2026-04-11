@@ -1,0 +1,2856 @@
+﻿<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>오답노트 웹앱</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --surface: rgba(255, 255, 255, 0.9);
+      --surface-strong: #ffffff;
+      --line: rgba(15, 23, 42, 0.08);
+      --text: #0f172a;
+      --muted: #52607a;
+      --accent: #2563eb;
+      --accent-strong: #1d4ed8;
+      --success: #0f9f6e;
+      --success-soft: rgba(15, 159, 110, 0.14);
+      --warning-soft: rgba(194, 121, 0, 0.15);
+      --danger-soft: rgba(209, 58, 74, 0.14);
+      --shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.12);
+      --shadow-md: 0 10px 30px rgba(15, 23, 42, 0.08);
+      --radius-xl: 24px;
+      --radius-lg: 18px;
+      --radius-sm: 10px;
+      --transition: 160ms ease;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      font-family: var(--font);
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(37, 99, 235, 0.18), transparent 28%),
+        radial-gradient(circle at top right, rgba(14, 165, 233, 0.13), transparent 25%),
+        linear-gradient(180deg, #f8fbff 0%, var(--bg) 100%);
+    }
+
+    body { padding: 20px; }
+    button, input, textarea, select { font: inherit; }
+    button { cursor: pointer; }
+    .app-shell { max-width: 1400px; margin: 0 auto; }
+    .topbar {
+      position: sticky; top: 0; z-index: 20; backdrop-filter: blur(16px);
+      background: rgba(244, 247, 251, 0.82); border: 1px solid rgba(255,255,255,0.5);
+      border-radius: 28px; box-shadow: var(--shadow-md); padding: 18px; margin-bottom: 18px;
+    }
+    .hero { display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
+    .hero h1 { margin: 0; font-size: clamp(1.5rem, 4vw, 2.4rem); letter-spacing: -0.03em; }
+    .hero p { margin: 8px 0 0; color: var(--muted); line-height: 1.6; max-width: 720px; }
+    .stats-strip { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+    .stat-chip { min-width: 120px; padding: 12px 14px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 8px 20px rgba(15,23,42,0.05); }
+    .stat-chip strong { display: block; font-size: 1.1rem; margin-bottom: 2px; }
+    .stat-chip span { color: var(--muted); font-size: 0.9rem; }
+    .tabs { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+    .tab-button, .pill-button, .action-button, .choice-button, .icon-button {
+      border: 1px solid transparent;
+      transition: transform var(--transition), box-shadow var(--transition), background var(--transition), border-color var(--transition);
+    }
+    .tab-button { background: transparent; color: var(--muted); padding: 12px 16px; border-radius: 16px; font-weight: 700; }
+    .tab-button:hover, .pill-button:hover, .action-button:hover, .choice-button:hover, .icon-button:hover { transform: translateY(-1px); box-shadow: 0 10px 18px rgba(15,23,42,0.08); }
+    .tab-button.active { background: var(--surface-strong); border-color: rgba(37,99,235,0.18); color: var(--accent-strong); box-shadow: 0 12px 22px rgba(37,99,235,0.12); }
+    .tab-button:active, .pill-button:active, .action-button:active, .choice-button:active, .icon-button:active { transform: translateY(0); box-shadow: none; }
+    .tab-panel { display: none; animation: fadeIn 220ms ease; }
+    .tab-panel.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px);} to { opacity: 1; transform: translateY(0);} }
+    .panel-grid { display: grid; gap: 18px; }
+    .panel-grid.two-col { grid-template-columns: 1.02fr 1.08fr; }
+    .panel-grid.solve-grid { grid-template-columns: 0.92fr 1.08fr; }
+    .card {
+      background: var(--surface); border: 1px solid rgba(255,255,255,0.45); box-shadow: var(--shadow-md);
+      border-radius: var(--radius-xl); padding: 22px; backdrop-filter: blur(12px);
+    }
+    .card h2, .card h3 { margin: 0 0 10px; letter-spacing: -0.02em; }
+    .section-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; margin-bottom: 16px; }
+    .section-head p, .helper, .muted { color: var(--muted); line-height: 1.55; }
+    .helper { font-size: 0.92rem; }
+    .field-grid { display: grid; gap: 14px; }
+    .field-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .field-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .field { display: grid; gap: 8px; }
+    .field label, .inline-label { font-size: 0.95rem; font-weight: 700; }
+    .input, textarea, select {
+      width: 100%; border: 1px solid var(--line); background: rgba(255,255,255,0.92);
+      border-radius: 14px; padding: 12px 14px; color: var(--text); outline: none;
+      transition: border-color var(--transition), box-shadow var(--transition), background var(--transition); min-height: 48px;
+    }
+    textarea { resize: vertical; min-height: 120px; line-height: 1.7; }
+    .input:focus, textarea:focus, select:focus { border-color: rgba(37,99,235,0.45); box-shadow: 0 0 0 4px rgba(37,99,235,0.12); background: #fff; }
+    .button-row, .toolbar, .pill-row, .badge-row, .meta-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .action-button, .pill-button {
+      min-height: 44px; padding: 11px 16px; border-radius: 14px; border: 1px solid var(--line);
+      background: var(--surface-strong); color: var(--text); font-weight: 700;
+    }
+    .action-button.primary, .pill-button.active { background: linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%); color: #fff; border-color: transparent; box-shadow: 0 14px 28px rgba(37,99,235,0.26); }
+    .action-button.secondary { background: rgba(255,255,255,0.7); }
+    .action-button.danger { background: var(--danger-soft); border-color: rgba(209,58,74,0.2); color: #9f1d2c; }
+    .action-button.success { background: var(--success-soft); border-color: rgba(15,159,110,0.18); color: #0b7d57; }
+    .icon-button { min-width: 44px; min-height: 44px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-strong); font-size: 1rem; }
+    .upload-box {
+      border: 1.5px dashed rgba(37,99,235,0.3); border-radius: 20px; padding: 20px;
+      background: linear-gradient(180deg, rgba(37,99,235,0.04) 0%, rgba(255,255,255,0.85) 100%);
+      display: grid; gap: 14px;
+    }
+    .image-preview-wrap {
+      position: relative; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: #f8fafc;
+      min-height: 220px; display: grid; place-items: center;
+    }
+    .image-preview-wrap img { max-width: 100%; display: block; max-height: 420px; object-fit: contain; }
+    .image-stage {
+      position: relative; display: inline-block; max-width: 100%;
+    }
+    .region-canvas {
+      position: absolute; inset: 0; width: 100%; height: 100%; display: none; cursor: crosshair;
+    }
+    .region-mode-active .image-preview-wrap {
+      border-color: rgba(37,99,235,0.38);
+      box-shadow: inset 0 0 0 2px rgba(37,99,235,0.12);
+    }
+    .region-mode-active .region-canvas {
+      display: block;
+    }
+    .region-mode-banner {
+      display: none; border-radius: 16px; padding: 12px 14px; border: 1px solid rgba(37,99,235,0.18);
+      background: rgba(37,99,235,0.08); color: #1849a9; font-weight: 700;
+    }
+    .region-mode-active .region-mode-banner {
+      display: block;
+    }
+    .secondary-actions {
+      display: none; padding: 14px; border-radius: 18px; border: 1px solid rgba(37,99,235,0.16);
+      background: rgba(255,255,255,0.72);
+    }
+    .secondary-actions.active {
+      display: block;
+    }
+    .multi-review-panel {
+      display: grid; gap: 12px; padding: 16px; border-radius: 18px; border: 1px solid var(--line);
+      background: rgba(255,255,255,0.75);
+    }
+    .multi-review-list {
+      display: grid; gap: 12px;
+    }
+    .multi-review-item {
+      display: grid; gap: 10px; padding: 14px; border-radius: 16px; border: 1px solid var(--line);
+      background: rgba(255,255,255,0.92);
+    }
+    .multi-review-item.is-selected {
+      border-color: rgba(37,99,235,0.28);
+      box-shadow: 0 12px 24px rgba(37,99,235,0.08);
+    }
+    .check-row {
+      display: flex; gap: 10px; align-items: flex-start;
+    }
+    .image-placeholder, .empty-state { color: var(--muted); text-align: center; line-height: 1.7; padding: 28px 18px; }
+    .status-box, .info-box, .warning-box, .error-box { border-radius: 16px; padding: 14px 16px; line-height: 1.6; border: 1px solid transparent; }
+    .status-box, .info-box { background: rgba(37,99,235,0.08); border-color: rgba(37,99,235,0.12); color: #1849a9; }
+    .warning-box { background: var(--warning-soft); border-color: rgba(194,121,0,0.18); color: #8a5400; }
+    .error-box { background: var(--danger-soft); border-color: rgba(209,58,74,0.18); color: #a82535; }
+    .hidden { display: none !important; }
+    .choices-list, .problem-grid, .mini-problem-list, .question-view, .choice-group { display: grid; gap: 14px; }
+    .choice-editor-item { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; }
+    .choice-index { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: rgba(37,99,235,0.08); color: #1849a9; font-weight: 700; }
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px; font-size: 0.86rem; font-weight: 700; border: 1px solid transparent; }
+    .badge.review { background: var(--warning-soft); color: #875000; border-color: rgba(194,121,0,0.16); }
+    .badge.correct { background: var(--success-soft); color: #0c7f59; border-color: rgba(15,159,110,0.16); }
+    .badge.starred { background: rgba(245,158,11,0.16); color: #a35b00; border-color: rgba(245,158,11,0.22); }
+    .badge.ghost { background: rgba(15,23,42,0.06); color: var(--muted); border-color: rgba(15,23,42,0.08); }
+    .problem-card {
+      border-radius: 22px; padding: 18px; background: rgba(255,255,255,0.92); border: 1px solid var(--line);
+      box-shadow: 0 14px 30px rgba(15,23,42,0.05); display: grid; gap: 14px;
+    }
+    .problem-card h3 { margin: 0; font-size: 1.05rem; line-height: 1.5; }
+    .problem-card p { margin: 0; color: var(--muted); line-height: 1.65; }
+    .problem-card .problem-section { white-space: pre-wrap; color: var(--text); }
+    .problem-card .problem-section strong { color: var(--muted); }
+    .card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip { display: inline-flex; align-items: center; border-radius: 999px; padding: 7px 10px; background: rgba(15,23,42,0.06); color: var(--muted); font-size: 0.82rem; }
+    .list-summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .solve-list-item {
+      padding: 14px 16px; border-radius: 18px; border: 1px solid var(--line); background: rgba(255,255,255,0.88);
+      display: grid; gap: 8px; cursor: pointer; transition: transform var(--transition), box-shadow var(--transition), border-color var(--transition);
+    }
+    .solve-list-item:hover { transform: translateY(-1px); box-shadow: 0 12px 24px rgba(15,23,42,0.06); }
+    .solve-list-item.active { border-color: rgba(37,99,235,0.26); box-shadow: 0 16px 28px rgba(37,99,235,0.12); background: linear-gradient(180deg, rgba(37,99,235,0.08) 0%, rgba(255,255,255,0.96) 100%); }
+    .question-body { white-space: pre-wrap; line-height: 1.85; font-size: 1.02rem; color: var(--text); }
+    .choice-button {
+      width: 100%; text-align: left; border-radius: 18px; padding: 14px 16px; background: rgba(255,255,255,0.92);
+      border: 1px solid var(--line); display: flex; gap: 12px; align-items: flex-start; line-height: 1.6;
+    }
+    .choice-button.selected { border-color: rgba(37,99,235,0.34); background: rgba(37,99,235,0.08); }
+    .choice-button.correct-answer { border-color: rgba(15,159,110,0.32); background: var(--success-soft); }
+    .choice-button.user-wrong { border-color: rgba(209,58,74,0.26); background: var(--danger-soft); }
+    .choice-marker { flex: 0 0 32px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; background: rgba(15,23,42,0.06); font-weight: 700; color: var(--muted); }
+    .result-panel { border-radius: 20px; padding: 18px; display: grid; gap: 12px; }
+    .result-panel.correct { background: rgba(15,159,110,0.11); border: 1px solid rgba(15,159,110,0.18); }
+    .result-panel.wrong { background: rgba(209,58,74,0.11); border: 1px solid rgba(209,58,74,0.18); }
+    .result-title { font-size: 1.1rem; font-weight: 800; }
+    details.debug-panel { border: 1px solid var(--line); border-radius: 16px; padding: 10px 14px; background: rgba(255,255,255,0.72); }
+    details.debug-panel summary { cursor: pointer; font-weight: 700; }
+    pre { white-space: pre-wrap; word-break: break-word; line-height: 1.6; color: var(--muted); margin: 12px 0 0; }
+    .settings-grid { display: grid; gap: 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .key-input-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; }
+    .inline-toggle { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-weight: 600; }
+    .toast {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); background: rgba(15,23,42,0.92); color: #fff;
+      padding: 12px 16px; border-radius: 14px; box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none;
+      transition: opacity var(--transition), transform var(--transition); max-width: calc(100vw - 32px); z-index: 40; line-height: 1.5;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    @media (max-width: 1080px) {
+      .panel-grid.two-col, .panel-grid.solve-grid, .settings-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 720px) {
+      body { padding: 14px; }
+      .topbar, .card { padding: 16px; border-radius: 22px; }
+      .field-grid.two, .field-grid.three, .key-input-row { grid-template-columns: 1fr; }
+      .choice-editor-item { grid-template-columns: 1fr; }
+      .choice-index { width: 100%; }
+      .tab-button, .action-button, .pill-button { width: 100%; justify-content: center; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="hero">
+        <div>
+          <h1>오답노트 웹앱</h1>
+          <p>문제 사진을 업로드해 Gemini로 구조화하고, 저장한 뒤 다시 풀고, 상태별로 분류하며 복습 흐름까지 한 번에 관리하는 브라우저 전용 단일 파일 앱입니다.</p>
+        </div>
+        <div class="stats-strip" id="stats-strip"></div>
+      </div>
+      <nav class="tabs" id="tabs">
+        <button class="tab-button active" data-tab="add">문제 추가</button>
+        <button class="tab-button" data-tab="list">문제 목록</button>
+        <button class="tab-button" data-tab="solve">다시 풀기</button>
+        <button class="tab-button" data-tab="settings">설정</button>
+      </nav>
+    </header>
+
+    <main>
+      <section class="tab-panel active" id="tab-add">
+        <div class="panel-grid two-col">
+          <div class="card">
+            <div class="section-head">
+              <div>
+                <h2>문제 사진 업로드</h2>
+                <p class="helper">이미지를 선택하면 미리보기를 보여주고, Gemini OCR 구조화 요청에 바로 사용할 수 있습니다.</p>
+              </div>
+            </div>
+
+            <div class="upload-box">
+              <div class="field">
+                <label for="problem-image">문제 사진</label>
+                <input class="input" id="problem-image" type="file" accept="image/*" />
+                <div class="helper">권장: 20MB 이하 이미지. 큰 이미지는 브라우저 메모리와 API 제한 때문에 실패할 수 있습니다.</div>
+              </div>
+
+              <div class="image-preview-wrap" id="image-preview-wrap">
+                <div class="image-placeholder" id="image-placeholder">업로드한 이미지가 여기에 표시됩니다.</div>
+                <div class="image-stage hidden" id="image-stage">
+                  <img id="image-preview" class="hidden" alt="문제 미리보기" />
+                  <canvas id="region-canvas" class="region-canvas"></canvas>
+                </div>
+              </div>
+
+              <div class="button-row" id="main-extraction-buttons">
+                <button class="action-button primary" id="single-extract-btn" type="button">자동추출</button>
+                <button class="action-button secondary" id="region-mode-btn" type="button">선택영역 추출</button>
+                <button class="action-button secondary" id="multi-extract-btn" type="button">전체 추출</button>
+              </div>
+
+              <div class="region-mode-banner" id="region-mode-banner">선택영역 추출 모드가 활성화되었습니다. 필요한 블록을 순서대로 선택한 뒤 하나의 문제로 합쳐 추출하세요.</div>
+
+              <div class="secondary-actions" id="region-secondary-actions">
+                <div class="button-row">
+                  <button class="action-button secondary" id="region-start-btn" type="button">영역선택 시작</button>
+                  <button class="action-button secondary" id="region-remove-last-btn" type="button">마지막 영역 제거</button>
+                  <button class="action-button secondary" id="region-clear-btn" type="button">전체 초기화</button>
+                  <button class="action-button primary" id="region-extract-btn" type="button">추출 시작</button>
+                </div>
+              </div>
+
+              <div class="button-row">
+                <button class="action-button secondary" id="reset-editor-btn" type="button">새 문제 폼 초기화</button>
+              </div>
+
+              <div id="extract-feedback" class="info-box hidden"></div>
+              <div id="extract-error" class="error-box hidden"></div>
+
+              <details class="debug-panel" id="response-debug-panel">
+                <summary>응답 원문 일부 보기</summary>
+                <pre id="response-debug-text">아직 응답이 없습니다.</pre>
+              </details>
+
+              <div class="multi-review-panel hidden" id="multi-review-panel">
+                <div class="section-head" style="margin-bottom:0;">
+                  <div>
+                    <strong>전체 추출 검토</strong>
+                    <div class="helper" id="multi-review-meta">추출된 여러 문항을 검토한 뒤 저장할 수 있습니다.</div>
+                  </div>
+                </div>
+                <div class="button-row">
+                  <button class="action-button primary" id="multi-save-selected-btn" type="button">선택 저장</button>
+                  <button class="action-button secondary" id="multi-save-all-btn" type="button">전체 저장</button>
+                  <button class="action-button secondary" id="multi-clear-results-btn" type="button">결과 지우기</button>
+                </div>
+                <div class="multi-review-list" id="multi-review-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="section-head">
+              <div>
+                <h2 id="editor-heading">문제 편집</h2>
+                <p class="helper">OCR 결과가 완벽하지 않을 수 있으므로 저장 전 직접 수정해 주세요.</p>
+              </div>
+              <div class="badge-row" id="editor-meta-badges"></div>
+            </div>
+
+            <form id="problem-form" class="field-grid">
+              <div class="field-grid three">
+                <div class="field">
+                  <label for="question-type">문제 유형</label>
+                  <select id="question-type">
+                    <option value="multiple-choice">객관식</option>
+                    <option value="short-answer">주관식</option>
+                    <option value="unknown">불명</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="question-number">문항 번호</label>
+                  <input class="input" id="question-number" type="text" placeholder="예: 12, Q12, 12." />
+                </div>
+                <div class="field">
+                  <label for="subject">과목</label>
+                  <input class="input" id="subject" type="text" placeholder="예: 영어, 수학, TOEIC Reading" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="tags">태그</label>
+                <input class="input" id="tags" type="text" placeholder="쉼표로 구분: grammar, part5" />
+              </div>
+
+              <div class="field">
+                <label for="passage-text">지문</label>
+                <textarea id="passage-text" placeholder="지문이나 읽기 자료가 있으면 입력하세요. 없으면 비워둘 수 있습니다."></textarea>
+              </div>
+
+              <div class="field">
+                <label for="question-field">문제</label>
+                <textarea id="question-field" placeholder="실제 문제 문장이나 지시문을 입력하세요."></textarea>
+              </div>
+
+              <div class="field">
+                <div class="section-head" style="margin-bottom: 0;">
+                  <div>
+                    <label class="inline-label">선택지</label>
+                    <div class="helper">객관식이면 선택지를 분리해서 입력하세요.</div>
+                  </div>
+                  <button class="action-button secondary" id="add-choice-btn" type="button">선택지 추가</button>
+                </div>
+                <div class="choices-list" id="choices-editor"></div>
+              </div>
+
+              <div class="field-grid two">
+                <div class="field">
+                  <label for="answer">정답</label>
+                  <input class="input" id="answer" type="text" placeholder="예: 2 / B / 정답 문장 그대로" />
+                </div>
+                <div class="field">
+                  <label for="source-image-name">원본 이미지 이름</label>
+                  <input class="input" id="source-image-name" type="text" placeholder="자동 입력되지만 수정 가능합니다." />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="explanation">해설</label>
+                <textarea id="explanation" placeholder="보이는 해설이 있으면 입력하거나 OCR 결과를 수정해 저장하세요."></textarea>
+              </div>
+
+              <div class="field">
+                <label for="raw-text">원본 OCR 텍스트</label>
+                <textarea id="raw-text" placeholder="OCR 원문이나 수동 보정용 텍스트를 넣어둘 수 있습니다."></textarea>
+              </div>
+
+              <div class="field-grid three">
+                <div class="field">
+                  <label for="editor-status">상태</label>
+                  <select id="editor-status">
+                    <option value="review">다시 볼 문제</option>
+                    <option value="correct">맞춘 문제</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="editor-confidence">OCR 신뢰도</label>
+                  <input class="input" id="editor-confidence" type="number" min="0" max="100" placeholder="0 ~ 100" />
+                </div>
+                <div class="field">
+                  <label class="inline-toggle"><input id="editor-starred" type="checkbox" /><span>별표 문제</span></label>
+                  <label class="inline-toggle"><input id="editor-needs-review" type="checkbox" /><span>검토 필요</span></label>
+                </div>
+              </div>
+
+              <div class="button-row">
+                <button class="action-button primary" id="save-problem-btn" type="submit">저장하기</button>
+                <button class="action-button secondary" id="duplicate-problem-btn" type="button">현재 폼 복제</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab-panel" id="tab-list">
+        <div class="card">
+          <div class="section-head">
+            <div>
+              <h2>저장된 문제 목록</h2>
+              <p class="helper">상태, 과목, 태그, 검색어 기준으로 좁혀 보고 최신순/오래된순/랜덤순으로 정렬할 수 있습니다.</p>
+            </div>
+          </div>
+
+          <div class="field-grid">
+            <div class="pill-row" id="list-scope-row">
+              <button class="pill-button active" data-scope="all">전체</button>
+              <button class="pill-button" data-scope="correct">맞춘 문제</button>
+              <button class="pill-button" data-scope="review">다시 볼 문제</button>
+              <button class="pill-button" data-scope="starred">별표 문제</button>
+            </div>
+
+            <div class="toolbar">
+              <input class="input" id="search-input" type="search" placeholder="지문/문제 검색" />
+              <select id="subject-filter"></select>
+              <select id="tag-filter"></select>
+            </div>
+
+            <div class="toolbar">
+              <button class="pill-button active" data-sort="latest">최신 순</button>
+              <button class="pill-button" data-sort="oldest">오래된 순</button>
+              <button class="pill-button" data-sort="random">랜덤 순</button>
+              <button class="action-button secondary" id="shuffle-btn" type="button">랜덤 다시 섞기</button>
+              <label class="inline-toggle"><input id="prioritize-wrong" type="checkbox" /><span>최근 틀린 문제 우선</span></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="list-summary">
+            <div class="helper" id="list-summary-text">문제를 불러오는 중입니다.</div>
+            <div class="meta-row" id="list-summary-meta"></div>
+          </div>
+          <div class="problem-grid" id="problem-list"></div>
+        </div>
+      </section>
+
+      <section class="tab-panel" id="tab-solve">
+        <div class="panel-grid solve-grid">
+          <div class="card">
+            <div class="section-head">
+              <div>
+                <h2>복습 대상 선택</h2>
+                <p class="helper">목록에서 문제를 선택하거나 필터된 범위 안에서 랜덤으로 뽑아 다시 풀 수 있습니다.</p>
+              </div>
+            </div>
+
+            <div class="field-grid">
+              <div class="pill-row" id="solve-scope-row">
+                <button class="pill-button active" data-solve-scope="review">다시 볼 문제</button>
+                <button class="pill-button" data-solve-scope="all">전체</button>
+                <button class="pill-button" data-solve-scope="starred">별표</button>
+                <button class="pill-button" data-solve-scope="correct">맞춘 문제</button>
+              </div>
+
+              <div class="toolbar">
+                <select id="solve-sort">
+                  <option value="random">랜덤 순</option>
+                  <option value="latest">최신 순</option>
+                  <option value="oldest">오래된 순</option>
+                </select>
+                <button class="action-button primary" id="solve-random-btn" type="button">다음 문제 뽑기</button>
+              </div>
+
+              <div class="field">
+                <label for="solve-select">직접 선택</label>
+                <select id="solve-select"></select>
+              </div>
+            </div>
+
+            <div class="mini-problem-list" id="solve-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="section-head">
+              <div>
+                <h2>다시 풀기</h2>
+                <p class="helper">정답 확인 시 시도 기록, 최근 제출 답안, 마지막 풀이 일시가 자동 저장됩니다.</p>
+              </div>
+              <div class="badge-row" id="solve-meta-badges"></div>
+            </div>
+
+            <div id="solve-empty" class="empty-state">
+              저장된 문제가 없습니다. 먼저 문제를 추가한 뒤 이 탭에서 복습을 시작해 주세요.
+            </div>
+
+            <div id="solve-content" class="question-view hidden">
+              <div class="question-body" id="solve-question-text"></div>
+              <div class="choice-group" id="solve-choice-group"></div>
+              <div class="field hidden" id="subjective-answer-wrap">
+                <label for="subjective-answer">제출 답안</label>
+                <input class="input" id="subjective-answer" type="text" placeholder="주관식 답안을 입력하세요." />
+              </div>
+
+              <div class="button-row">
+                <button class="action-button primary" id="check-answer-btn" type="button">정답 확인</button>
+                <button class="action-button secondary" id="reveal-answer-btn" type="button">정답만 보기</button>
+              </div>
+
+              <div id="solve-result"></div>
+
+              <div class="field-grid two">
+                <div class="field">
+                  <label for="solve-edit-answer">정답 수정</label>
+                  <input class="input" id="solve-edit-answer" type="text" placeholder="정답을 직접 수정할 수 있습니다." />
+                </div>
+                <div class="field">
+                  <label for="solve-edit-status">상태 변경</label>
+                  <select id="solve-edit-status">
+                    <option value="review">다시 볼 문제</option>
+                    <option value="correct">맞춘 문제</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="button-row">
+                <button class="action-button secondary" id="save-solve-meta-btn" type="button">정답/상태 저장</button>
+                <button class="action-button secondary" id="toggle-solve-star-btn" type="button">별표 토글</button>
+                <button class="action-button secondary" id="open-editor-btn" type="button">편집 화면으로 열기</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab-panel" id="tab-settings">
+        <div class="settings-grid">
+          <div class="card">
+            <div class="section-head">
+              <div>
+                <h2>Gemini API 설정</h2>
+                <p class="helper">API Key와 사용할 모델명을 브라우저에 저장합니다. 공개 PC에서는 저장하지 않는 것을 권장합니다.</p>
+              </div>
+            </div>
+
+            <div class="field-grid">
+              <div class="field">
+                <label for="api-key">Gemini API Key</label>
+                <div class="key-input-row">
+                  <input class="input" id="api-key" type="password" placeholder="API Key를 입력하세요" />
+                  <button class="action-button secondary" id="toggle-key-visibility" type="button">보기</button>
+                  <button class="action-button primary" id="save-key-btn" type="button">저장</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="model-name">모델명</label>
+                <input class="input" id="model-name" type="text" placeholder="예: gemini-3-flash-preview" />
+              </div>
+
+              <div class="button-row">
+                <button class="action-button secondary" id="save-model-btn" type="button">모델 저장</button>
+                <button class="action-button danger" id="delete-key-btn" type="button">API Key 삭제</button>
+              </div>
+
+              <div class="info-box">
+                Gemini 이미지 입력 REST 예시에 맞춰 <code>fetch</code>와 <code>inline_data</code> 방식으로 호출합니다. OCR 결과는 JSON 파싱 실패 시에도 수동 편집 폼으로 이어지도록 처리했습니다.
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="section-head">
+              <div>
+                <h2>데이터 관리</h2>
+                <p class="helper">문제 데이터는 JSON으로 내보내거나 불러올 수 있고, 전체 초기화도 가능합니다.</p>
+              </div>
+            </div>
+
+            <div class="field-grid">
+              <div class="button-row">
+                <button class="action-button primary" id="export-btn" type="button">JSON 내보내기</button>
+                <label class="action-button secondary" for="import-file">JSON 불러오기</label>
+                <input id="import-file" class="hidden" type="file" accept="application/json,.json" />
+              </div>
+
+              <div class="warning-box">
+                가져오기는 동일한 <code>id</code>가 있으면 덮어쓰고, 없는 문제는 추가합니다. 올바른 JSON이 아니면 불러오지 않습니다.
+              </div>
+
+              <div class="button-row">
+                <button class="action-button danger" id="clear-all-btn" type="button">전체 데이터 삭제</button>
+              </div>
+
+              <div class="info-box" id="storage-status">저장소 상태를 확인하는 중입니다.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const SINGLE_OCR_PROMPT = String.raw`You are an OCR and exam-question structuring engine.
+
+Your task is to read the uploaded image of a test question and return ONLY valid JSON.
+Do not include markdown.
+Do not wrap the response in code fences.
+Do not add explanations.
+Do not add notes.
+Do not add any text before or after the JSON.
+
+You must extract the problem as accurately as possible from the image.
+Preserve wording, punctuation, numbering, and line breaks when they matter.
+If part of the text is unclear, make the best possible reconstruction, but do not invent unnecessary content.
+
+Return exactly one JSON object with this schema:
+
+{
+  "questionType": "multiple-choice | short-answer | unknown",
+  "questionNumber": "string",
+  "passage": "string",
+  "question": "string",
+  "questionText": "string",
+  "choices": ["string"],
+  "answer": "string",
+  "explanation": "string",
+  "subject": "string",
+  "tags": ["string"],
+  "rawText": "string",
+  "confidence": 0,
+  "needsReview": true
+}
+
+Field rules:
+
+1. questionType
+- Use "multiple-choice" if clear selectable options exist.
+- Use "short-answer" if it is clearly not multiple-choice.
+- Use "unknown" if uncertain.
+
+2. questionNumber
+- Extract a visible number such as "12", "12.", "Q12", or "No. 12" if clearly shown.
+- Otherwise return "".
+
+3. passage
+- Extract only the reading passage, stimulus, chart description, shared context, or source text.
+- If there is no passage/stimulus text, return "".
+- Do not include the actual question sentence or answer choices here.
+
+4. question
+- Extract only the actual question sentence, prompt, or instruction the student must answer.
+- If there is no explicit question sentence, do your best from visible instructions and set needsReview=true if ambiguous.
+- Do not merge passage and question unless separation is impossible.
+- Do not include answer choices here.
+
+5. questionText
+- Legacy combined field for display/storage compatibility.
+- Build it as: passage + two newline characters + question.
+- If passage is "", questionText should equal question.
+- If separation is impossible, include the best readable combined text and set needsReview=true.
+
+6. choices
+- Return an array of answer choices in order.
+- If choices are visible, separate them cleanly.
+- If there are no visible choices, return [].
+- Do not merge all options into one string unless unavoidable.
+
+7. answer
+- If the answer is explicitly visible in the image, extract it.
+- If the answer is not visible, return an empty string "".
+- Do NOT guess the answer unless it is explicitly shown.
+- If the answer is shown as a choice number or letter, preserve that clearly.
+
+8. explanation
+- If an explanation is visible, extract it.
+- If not visible, return "".
+- Do not fabricate explanations.
+
+9. subject
+- Infer only if strongly evident from the image (e.g. English, Math, TOEIC Reading).
+- Otherwise return "".
+
+10. tags
+- Return a short array of useful tags only if strongly inferable.
+- Examples: ["grammar", "vocabulary", "part5", "reading"]
+- Otherwise return [].
+
+11. rawText
+- Include the broad OCR result as plain text, even if messy.
+- This is for fallback/manual correction.
+
+12. confidence
+- Integer from 0 to 100 representing your confidence in the extraction quality.
+
+13. needsReview
+- true if any important part is ambiguous, incomplete, low-confidence, or likely OCR-distorted.
+- false only if the extraction looks very reliable.
+
+Important extraction rules:
+- passage = only the passage/stimulus text.
+- question = only the actual question sentence or instruction.
+- choices = only the answer options.
+- Do not merge passage and question unless separation is impossible.
+- Do not hallucinate missing choices.
+- Do not invent the correct answer.
+- If text is cut off or blurry, preserve what is visible and set needsReview=true.
+- Normalize obvious OCR spacing issues, but do not change meaning.
+- Keep English text exactly as faithfully as possible.
+- If both Korean and English appear, preserve both.
+- If the image contains multiple questions, extract only the most central or largest question.
+- If the image mainly shows explanations/annotations rather than a clean question, still structure the visible question as best as possible and set needsReview=true.
+
+Before outputting, verify:
+- The result is valid JSON
+- No markdown fences
+- No trailing commas
+- All keys exist
+- choices and tags are arrays
+- confidence is a number
+- needsReview is boolean
+
+Return ONLY the JSON object.`;
+
+    const REGION_OCR_PROMPT = String.raw`You are an OCR and exam-question structuring engine.
+
+Your input image is a vertically concatenated image made from multiple user-selected blocks on the same page.
+The blocks are already arranged in user selection order, which represents intended reading order.
+All visible blocks belong to one single problem.
+Read the concatenated image as one problem and return ONLY valid JSON.
+Do not include markdown.
+Do not wrap the response in code fences.
+Do not add explanations.
+Do not add notes.
+Do not add any text before or after the JSON.
+
+Return exactly one JSON object with this schema:
+
+{
+  "questionType": "multiple-choice | short-answer | unknown",
+  "questionNumber": "string",
+  "passage": "string",
+  "question": "string",
+  "questionText": "string",
+  "choices": ["string"],
+  "answer": "string",
+  "explanation": "string",
+  "subject": "string",
+  "tags": ["string"],
+  "rawText": "string",
+  "confidence": 0,
+  "needsReview": true
+}
+
+Rules:
+- Treat the vertically concatenated blocks as one intended problem.
+- The blocks may include separated parts such as question stem, passage, choices, answer note, or explanation.
+- Preserve the reading order implied by the concatenation from top to bottom.
+- Extract questionNumber if clearly visible, otherwise return "".
+- passage must contain only the passage/stimulus text. If no passage exists, return "".
+- question must contain only the actual question sentence or instruction. If there is no explicit question sentence, do your best and set needsReview=true if ambiguous.
+- questionText is the legacy combined field: passage + two newline characters + question, or just question when passage is "".
+- choices must contain only answer options. Return [] if no answer choices are visible.
+- Do not merge passage and question unless separation is impossible.
+- Preserve wording, punctuation, numbering, and meaningful line breaks.
+- If part is unclear, reconstruct cautiously from visible text only.
+- Use "multiple-choice" only when clear selectable options exist.
+- Do not hallucinate missing choices.
+- Do not invent the answer or explanation.
+- If content is ambiguous, incomplete, blurry, or cut off, set needsReview=true.
+- Return [] for choices when there are no visible choices.
+- Infer subject and tags only if strongly evident.
+
+Before outputting, verify:
+- The result is valid JSON
+- No markdown fences
+- No trailing commas
+- All keys exist
+- choices and tags are arrays
+- confidence is a number
+- needsReview is boolean
+
+Return ONLY the JSON object.`;
+
+    const MULTI_OCR_PROMPT = String.raw`You are an OCR and exam-question structuring engine.
+
+Your task is to read one uploaded page image and extract multiple distinct exam questions if they are visible.
+Return ONLY valid JSON.
+Do not include markdown.
+Do not wrap the response in code fences.
+Do not add explanations.
+Do not add notes.
+Do not add any text before or after the JSON.
+
+Analyze the full page and separate clearly distinct questions into individual problem objects.
+Preserve wording, punctuation, numbering, and meaningful line breaks.
+If any part is unclear, reconstruct cautiously from visible text only.
+Do not invent content.
+
+Return exactly one JSON object with this schema:
+
+{
+  "pageType": "single-question | multi-question | unclear",
+  "problems": [
+    {
+      "questionType": "multiple-choice | short-answer | unknown",
+      "questionNumber": "string",
+      "passage": "string",
+      "question": "string",
+      "questionText": "string",
+      "choices": ["string"],
+      "answer": "string",
+      "explanation": "string",
+      "subject": "string",
+      "tags": ["string"],
+      "rawText": "string",
+      "confidence": 0,
+      "needsReview": true
+    }
+  ]
+}
+
+Rules:
+- Use "multi-question" if the page clearly contains multiple distinct questions.
+- Use "single-question" if only one question is clearly visible.
+- Use "unclear" if the page structure is ambiguous.
+- Return one array item per distinct question in top-to-bottom, left-to-right order.
+- Extract questionNumber if clearly visible, otherwise return "".
+- For every problem, passage must contain only the passage/stimulus text. If no passage exists, return "".
+- For every problem, question must contain only the actual question sentence or instruction. If there is no explicit question sentence, do your best and set needsReview=true if ambiguous.
+- For every problem, questionText is the legacy combined field: passage + two newline characters + question, or just question when passage is "".
+- For every problem, choices must contain only answer options. Return [] if no answer choices are visible.
+- Do not merge passage and question unless separation is impossible.
+- Do not merge neighboring questions unless separation is impossible.
+- Do not hallucinate missing choices.
+- Do not invent answers.
+- If a question is ambiguous, incomplete, or OCR-distorted, set needsReview=true.
+- If nothing reliable can be extracted, return [] and pageType="unclear".
+
+Before outputting, verify:
+- The result is valid JSON
+- No markdown fences
+- No trailing commas
+- pageType exists
+- problems is an array
+- Every problem object contains all required keys
+- confidence is a number
+- needsReview is boolean
+
+Return ONLY the JSON object.`;
+
+    const DB_NAME = 'wrong-note-app-db';
+    const DB_VERSION = 1;
+    const STORE_PROBLEMS = 'problems';
+    const STORE_META = 'meta';
+    const META_SETTINGS = 'settings';
+    const DEFAULT_MODEL = 'gemini-3-flash-preview';
+
+    const state = {
+      db: null,
+      currentTab: 'add',
+      problems: [],
+      settings: { apiKey: '', model: DEFAULT_MODEL },
+      upload: { fileName: '', mimeType: '', dataUrl: '', base64: '' },
+      extraction: { loading: false, error: '', info: '', rawResponse: '' },
+      mode: 'single',
+      selectedRegions: [],
+      regionSelection: {
+        armed: false,
+        dragging: false,
+        startX: 0,
+        startY: 0,
+        nextId: 1
+      },
+      multi: {
+        pageType: 'unclear',
+        items: [],
+        selectedIds: []
+      },
+      editor: createEmptyProblem(),
+      listFilters: {
+        scope: 'all',
+        sort: 'latest',
+        search: '',
+        subject: 'all',
+        tag: 'all',
+        prioritizeWrong: false,
+        randomSeed: Date.now()
+      },
+      solve: {
+        scope: 'review',
+        sort: 'random',
+        selectedProblemId: '',
+        selectedAnswer: '',
+        result: null,
+        revealOnly: false,
+        randomSeed: Date.now() + 1
+      }
+    };
+
+    const els = {};
+
+    document.addEventListener('DOMContentLoaded', initApp);
+
+    async function initApp() {
+      try {
+        cacheElements();
+        bindEvents();
+        state.db = await openDatabase();
+        await loadSettings();
+        await refreshProblems();
+        populateSettingsInputs();
+        hydrateEditor(state.editor);
+        renderAll();
+      } catch (error) {
+        const errorMessage = error && error.message ? error.message : String(error);
+        console.error('App initialization failed:', error);
+        alert('앱 초기화에 실패했습니다.\n원인: ' + errorMessage);
+      }
+    }
+
+    function cacheElements() {
+      const ids = [
+        'stats-strip', 'tabs', 'problem-image', 'image-placeholder', 'image-preview-wrap', 'image-stage', 'image-preview', 'region-canvas',
+        'single-extract-btn', 'region-mode-btn', 'multi-extract-btn', 'region-mode-banner', 'region-secondary-actions',
+        'region-start-btn', 'region-remove-last-btn', 'region-clear-btn', 'region-extract-btn', 'reset-editor-btn', 'extract-feedback', 'extract-error', 'response-debug-text',
+        'multi-review-panel', 'multi-review-meta', 'multi-review-list', 'multi-save-selected-btn', 'multi-save-all-btn', 'multi-clear-results-btn',
+        'editor-heading', 'editor-meta-badges', 'problem-form', 'question-type', 'question-number', 'subject', 'tags',
+        'passage-text', 'question-field', 'choices-editor', 'add-choice-btn', 'answer', 'source-image-name', 'explanation',
+        'raw-text', 'editor-status', 'editor-confidence', 'editor-starred', 'editor-needs-review',
+        'duplicate-problem-btn', 'list-scope-row', 'search-input', 'subject-filter', 'tag-filter',
+        'shuffle-btn', 'prioritize-wrong', 'problem-list', 'list-summary-text', 'list-summary-meta',
+        'solve-scope-row', 'solve-sort', 'solve-random-btn', 'solve-select', 'solve-list',
+        'solve-meta-badges', 'solve-empty', 'solve-content', 'solve-question-text', 'solve-choice-group',
+        'subjective-answer-wrap', 'subjective-answer', 'check-answer-btn', 'reveal-answer-btn',
+        'solve-result', 'solve-edit-answer', 'solve-edit-status', 'save-solve-meta-btn', 'toggle-solve-star-btn',
+        'open-editor-btn', 'api-key', 'model-name', 'toggle-key-visibility', 'save-key-btn',
+        'save-model-btn', 'delete-key-btn', 'export-btn', 'import-file', 'clear-all-btn',
+        'storage-status', 'toast'
+      ];
+      ids.forEach(function(id) { els[id] = document.getElementById(id); });
+    }
+
+    function bindEvents() {
+      addListener(els.tabs, 'click', function(event) {
+        const button = event.target.closest('[data-tab]');
+        if (button) switchTab(button.dataset.tab);
+      });
+
+      addListener(els['problem-image'], 'change', handleImageSelection);
+      addListener(els['image-preview'], 'load', syncRegionCanvasToImage);
+      addListener(els['single-extract-btn'], 'click', handleSingleExtractClick);
+      addListener(els['region-mode-btn'], 'click', enterRegionMode);
+      addListener(els['multi-extract-btn'], 'click', handleMultiExtractClick);
+      addListener(els['region-start-btn'], 'click', armRegionSelection);
+      addListener(els['region-remove-last-btn'], 'click', removeLastSelectedRegion);
+      addListener(els['region-clear-btn'], 'click', handleClearAllSelectedRegions);
+      addListener(els['region-extract-btn'], 'click', handleRegionExtractClick);
+      addListener(els['reset-editor-btn'], 'click', resetEditor);
+      addListener(els['multi-save-selected-btn'], 'click', saveSelectedMultiResults);
+      addListener(els['multi-save-all-btn'], 'click', saveAllMultiResults);
+      addListener(els['multi-clear-results-btn'], 'click', clearMultiResults);
+      addListener(els['add-choice-btn'], 'click', addChoiceInput);
+      addListener(els['duplicate-problem-btn'], 'click', duplicateEditorProblem);
+      addListener(els['problem-form'], 'submit', saveEditorProblem);
+      addListener(els['choices-editor'], 'input', handleChoiceInput);
+      addListener(els['choices-editor'], 'click', handleChoiceRemove);
+      addListener(els['region-canvas'], 'pointerdown', handleRegionPointerDown);
+      addListener(els['region-canvas'], 'pointermove', handleRegionPointerMove);
+      addListener(els['region-canvas'], 'pointerup', handleRegionPointerUp);
+      addListener(els['region-canvas'], 'pointerleave', handleRegionPointerUp);
+      addListener(els['multi-review-list'], 'change', handleMultiSelectionChange);
+      bindEditorFieldSync();
+
+      addListener(els['list-scope-row'], 'click', function(event) {
+        const button = event.target.closest('[data-scope]');
+        if (!button) return;
+        state.listFilters.scope = button.dataset.scope;
+        renderList();
+      });
+
+      document.querySelectorAll('[data-sort]').forEach(function(button) {
+        button.addEventListener('click', function() {
+          state.listFilters.sort = button.dataset.sort;
+          if (state.listFilters.sort === 'random') state.listFilters.randomSeed = Date.now();
+          renderList();
+        });
+      });
+
+      addListener(els['search-input'], 'input', function(event) {
+        state.listFilters.search = event.target.value;
+        renderList();
+      });
+      addListener(els['subject-filter'], 'change', function(event) {
+        state.listFilters.subject = event.target.value;
+        renderList();
+      });
+      addListener(els['tag-filter'], 'change', function(event) {
+        state.listFilters.tag = event.target.value;
+        renderList();
+      });
+      addListener(els['prioritize-wrong'], 'change', function(event) {
+        state.listFilters.prioritizeWrong = event.target.checked;
+        renderList();
+      });
+      addListener(els['shuffle-btn'], 'click', function() {
+        state.listFilters.sort = 'random';
+        state.listFilters.randomSeed = Date.now();
+        renderList();
+      });
+      addListener(els['problem-list'], 'click', handleProblemCardAction);
+
+      addListener(els['solve-scope-row'], 'click', function(event) {
+        const button = event.target.closest('[data-solve-scope]');
+        if (!button) return;
+        state.solve.scope = button.dataset.solveScope;
+        state.solve.randomSeed = Date.now();
+        syncSolveSelectionAfterFilter();
+        renderSolve();
+      });
+      addListener(els['solve-sort'], 'change', function(event) {
+        state.solve.sort = event.target.value;
+        if (state.solve.sort === 'random') state.solve.randomSeed = Date.now();
+        syncSolveSelectionAfterFilter();
+        renderSolve();
+      });
+      addListener(els['solve-random-btn'], 'click', function() {
+        state.solve.randomSeed = Date.now();
+        const pool = getSolveProblems();
+        if (!pool.length) {
+          showToast('복습할 문제가 없습니다.');
+          return;
+        }
+        const next = pool[Math.floor(Math.random() * pool.length)];
+        selectSolveProblem(next.id);
+      });
+      addListener(els['solve-select'], 'change', function(event) {
+        selectSolveProblem(event.target.value);
+      });
+      addListener(els['solve-list'], 'click', function(event) {
+        const item = event.target.closest('[data-solve-id]');
+        if (item) selectSolveProblem(item.dataset.solveId);
+      });
+      addListener(els['solve-choice-group'], 'click', function(event) {
+        const button = event.target.closest('[data-choice-value]');
+        if (!button) return;
+        state.solve.selectedAnswer = button.dataset.choiceValue;
+        renderSolveProblem();
+      });
+      addListener(els['subjective-answer'], 'input', function(event) {
+        state.solve.selectedAnswer = event.target.value;
+      });
+      addListener(els['check-answer-btn'], 'click', submitSolveAnswer);
+      addListener(els['reveal-answer-btn'], 'click', revealAnswerOnly);
+      addListener(els['save-solve-meta-btn'], 'click', saveSolveMetadata);
+      addListener(els['toggle-solve-star-btn'], 'click', toggleSolveStar);
+      addListener(els['open-editor-btn'], 'click', openCurrentSolveProblemInEditor);
+
+      addListener(els['toggle-key-visibility'], 'click', toggleApiKeyVisibility);
+      addListener(els['save-key-btn'], 'click', saveApiKey);
+      addListener(els['save-model-btn'], 'click', saveModelName);
+      addListener(els['delete-key-btn'], 'click', deleteApiKey);
+      addListener(els['export-btn'], 'click', exportProblems);
+      addListener(els['import-file'], 'change', importProblems);
+      addListener(els['clear-all-btn'], 'click', clearAllData);
+    }
+
+    function bindEditorFieldSync() {
+      const syncMap = {
+        'question-type': function(value) { state.editor.questionType = value; },
+        'question-number': function(value) { state.editor.questionNumber = value; },
+        'subject': function(value) { state.editor.subject = value; },
+        'tags': function(value) { state.editor.tags = parseTags(value); },
+        'passage-text': function(value) {
+          state.editor.passage = value;
+          state.editor.questionText = composeQuestionText(state.editor.passage, state.editor.question);
+        },
+        'question-field': function(value) {
+          state.editor.question = value;
+          state.editor.questionText = composeQuestionText(state.editor.passage, state.editor.question);
+        },
+        'answer': function(value) { state.editor.answer = value; },
+        'source-image-name': function(value) { state.editor.sourceImageName = value; },
+        'explanation': function(value) { state.editor.explanation = value; },
+        'raw-text': function(value) { state.editor.rawText = value; },
+        'editor-status': function(value) { state.editor.status = value; },
+        'editor-confidence': function(value) { state.editor.confidence = clampNumber(value, 0, 100); }
+      };
+      Object.keys(syncMap).forEach(function(id) {
+        addListener(els[id], 'input', function(event) {
+          syncMap[id](event.target.value);
+          renderEditorMeta();
+        });
+        addListener(els[id], 'change', function(event) {
+          syncMap[id](event.target.value);
+          renderEditorMeta();
+        });
+      });
+      addListener(els['editor-starred'], 'change', function(event) {
+        state.editor.starred = event.target.checked;
+        renderEditorMeta();
+      });
+      addListener(els['editor-needs-review'], 'change', function(event) {
+        state.editor.needsReview = event.target.checked;
+        renderEditorMeta();
+      });
+    }
+
+    function addListener(element, eventName, handler) {
+      if (!element || typeof element.addEventListener !== 'function') return;
+      element.addEventListener(eventName, handler);
+    }
+
+    function createEmptyProblem() {
+      return {
+        id: '',
+        createdAt: '',
+        updatedAt: '',
+        sourceImageName: '',
+        imageData: '',
+        questionType: 'multiple-choice',
+        questionNumber: '',
+        passage: '',
+        question: '',
+        questionText: '',
+        choices: ['', '', '', ''],
+        answer: '',
+        explanation: '',
+        subject: '',
+        tags: [],
+        rawText: '',
+        status: 'review',
+        starred: false,
+        confidence: '',
+        needsReview: true,
+        stats: {
+          attempts: 0,
+          correct: 0,
+          wrong: 0,
+          lastSolvedAt: null,
+          lastUserAnswer: null,
+          lastResult: null
+        }
+      };
+    }
+
+    function cloneProblem(problem) {
+      return JSON.parse(JSON.stringify(problem));
+    }
+
+    function openDatabase() {
+      return new Promise(function(resolve, reject) {
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+        request.onerror = function() { reject(request.error); };
+        request.onupgradeneeded = function(event) {
+          const db = event.target.result;
+          if (!db.objectStoreNames.contains(STORE_PROBLEMS)) db.createObjectStore(STORE_PROBLEMS, { keyPath: 'id' });
+          if (!db.objectStoreNames.contains(STORE_META)) db.createObjectStore(STORE_META, { keyPath: 'key' });
+        };
+        request.onsuccess = function() { resolve(request.result); };
+      });
+    }
+
+    function requestToPromise(request) {
+      return new Promise(function(resolve, reject) {
+        request.onsuccess = function() { resolve(request.result); };
+        request.onerror = function() { reject(request.error); };
+      });
+    }
+
+    async function dbGetAll(storeName) {
+      const tx = state.db.transaction(storeName, 'readonly');
+      return requestToPromise(tx.objectStore(storeName).getAll());
+    }
+
+    async function dbPut(storeName, value) {
+      const tx = state.db.transaction(storeName, 'readwrite');
+      await requestToPromise(tx.objectStore(storeName).put(value));
+      return new Promise(function(resolve, reject) {
+        tx.oncomplete = function() { resolve(); };
+        tx.onerror = function() { reject(tx.error); };
+      });
+    }
+
+    async function dbDelete(storeName, key) {
+      const tx = state.db.transaction(storeName, 'readwrite');
+      await requestToPromise(tx.objectStore(storeName).delete(key));
+      return new Promise(function(resolve, reject) {
+        tx.oncomplete = function() { resolve(); };
+        tx.onerror = function() { reject(tx.error); };
+      });
+    }
+
+    async function dbClear(storeName) {
+      const tx = state.db.transaction(storeName, 'readwrite');
+      await requestToPromise(tx.objectStore(storeName).clear());
+      return new Promise(function(resolve, reject) {
+        tx.oncomplete = function() { resolve(); };
+        tx.onerror = function() { reject(tx.error); };
+      });
+    }
+
+    async function dbGetMeta(key) {
+      const tx = state.db.transaction(STORE_META, 'readonly');
+      const result = await requestToPromise(tx.objectStore(STORE_META).get(key));
+      return result ? result.value : null;
+    }
+
+    async function loadSettings() {
+      const settings = await dbGetMeta(META_SETTINGS);
+      state.settings = {
+        apiKey: settings && typeof settings.apiKey === 'string' ? settings.apiKey : '',
+        model: settings && typeof settings.model === 'string' && settings.model.trim() ? settings.model.trim() : DEFAULT_MODEL
+      };
+    }
+
+    async function saveSettingsToDb() {
+      await dbPut(STORE_META, {
+        key: META_SETTINGS,
+        value: {
+          apiKey: state.settings.apiKey,
+          model: state.settings.model
+        }
+      });
+    }
+
+    async function refreshProblems() {
+      const all = await dbGetAll(STORE_PROBLEMS);
+      state.problems = all.map(normalizeProblem).sort(function(a, b) {
+        return new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime();
+      });
+      syncSolveSelectionAfterFilter();
+    }
+
+    function normalizeProblem(input) {
+      const base = createEmptyProblem();
+      const merged = Object.assign(base, input || {});
+      merged.id = typeof merged.id === 'string' && merged.id ? merged.id : generateId();
+      merged.createdAt = merged.createdAt || new Date().toISOString();
+      merged.updatedAt = merged.updatedAt || merged.createdAt;
+      merged.sourceImageName = String(merged.sourceImageName || '');
+      merged.imageData = String(merged.imageData || '');
+      merged.questionType = normalizeQuestionType(merged.questionType);
+      merged.questionNumber = String(merged.questionNumber || '');
+      merged.passage = String(merged.passage || '');
+      merged.question = String(merged.question || '');
+      merged.questionText = String(merged.questionText || '');
+      if (!merged.passage && !merged.question && merged.questionText) merged.question = merged.questionText;
+      const composedQuestionText = composeQuestionText(merged.passage, merged.question);
+      if (composedQuestionText) merged.questionText = composedQuestionText;
+      merged.choices = Array.isArray(merged.choices) ? merged.choices.map(function(item) { return String(item || ''); }) : [];
+      if (!merged.choices.length) merged.choices = ['', '', '', ''];
+      merged.answer = String(merged.answer || '');
+      merged.explanation = String(merged.explanation || '');
+      merged.subject = String(merged.subject || '');
+      merged.tags = Array.isArray(merged.tags) ? merged.tags.map(function(item) { return String(item || '').trim(); }).filter(Boolean) : [];
+      merged.rawText = String(merged.rawText || '');
+      merged.status = merged.status === 'correct' ? 'correct' : 'review';
+      merged.starred = Boolean(merged.starred);
+      merged.confidence = merged.confidence === '' || merged.confidence === null || merged.confidence === undefined ? '' : clampNumber(merged.confidence, 0, 100);
+      merged.needsReview = merged.needsReview !== false;
+      merged.stats = Object.assign(createEmptyProblem().stats, merged.stats || {});
+      return merged;
+    }
+
+    function normalizeQuestionType(value) {
+      if (value === 'multiple-choice' || value === 'short-answer' || value === 'unknown') return value;
+      return 'unknown';
+    }
+
+    function composeQuestionText(passage, question) {
+      const safePassage = String(passage || '').trim();
+      const safeQuestion = String(question || '').trim();
+      if (safePassage && safeQuestion) return safePassage + '\n\n' + safeQuestion;
+      return safePassage || safeQuestion;
+    }
+
+    function generateId() {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+      return 'problem-' + Date.now() + '-' + Math.random().toString(36).slice(2, 9);
+    }
+
+    function switchTab(tabName) {
+      state.currentTab = tabName;
+      document.querySelectorAll('.tab-button').forEach(function(button) {
+        button.classList.toggle('active', button.dataset.tab === tabName);
+      });
+      document.querySelectorAll('.tab-panel').forEach(function(panel) {
+        panel.classList.toggle('active', panel.id === 'tab-' + tabName);
+      });
+      if (tabName === 'list') renderList();
+      else if (tabName === 'solve') renderSolve();
+      else if (tabName === 'settings') populateSettingsInputs();
+      else if (tabName === 'add') renderEditorMeta();
+    }
+
+    function renderAll() {
+      renderStats();
+      renderList();
+      renderSolve();
+      renderEditorMeta();
+      updatePreview();
+      renderExtractionMode();
+      renderMultiReview();
+      updateStorageStatus();
+    }
+
+    function renderStats() {
+      const total = state.problems.length;
+      const reviewCount = state.problems.filter(function(problem) { return problem.status === 'review'; }).length;
+      const correctCount = state.problems.filter(function(problem) { return problem.status === 'correct'; }).length;
+      const starredCount = state.problems.filter(function(problem) { return problem.starred; }).length;
+      els['stats-strip'].innerHTML = [
+        statChip(total, '전체 문제'),
+        statChip(reviewCount, '다시 볼 문제'),
+        statChip(correctCount, '맞춘 문제'),
+        statChip(starredCount, '별표 문제')
+      ].join('');
+    }
+
+    function statChip(value, label) {
+      return '<div class="stat-chip"><strong>' + escapeHtml(String(value)) + '</strong><span>' + escapeHtml(label) + '</span></div>';
+    }
+
+    async function handleImageSelection(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const image = await readFileAsDataUrl(file);
+      state.upload = {
+        fileName: file.name,
+        mimeType: file.type || 'image/jpeg',
+        dataUrl: image.dataUrl,
+        base64: image.base64
+      };
+      state.editor.sourceImageName = file.name;
+      state.editor.imageData = image.dataUrl;
+      state.mode = 'single';
+      clearAllSelectedRegions(false);
+      clearMultiResults(false);
+      hydrateEditor(state.editor);
+      updatePreview();
+      renderExtractionMode();
+      renderMultiReview();
+      setExtractionMessage('이미지를 불러왔습니다. 자동추출, 선택영역 추출, 전체 추출 중 원하는 방식으로 진행하세요.', 'info');
+      clearExtractionError();
+    }
+
+    function readFileAsDataUrl(file) {
+      return new Promise(function(resolve, reject) {
+        const reader = new FileReader();
+        reader.onerror = function() { reject(reader.error); };
+        reader.onload = function() {
+          const dataUrl = String(reader.result || '');
+          const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+          resolve({ dataUrl: dataUrl, base64: base64 });
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function updatePreview() {
+      const hasImage = Boolean(state.editor.imageData);
+      els['image-stage'].classList.toggle('hidden', !hasImage);
+      els['image-preview'].classList.toggle('hidden', !hasImage);
+      els['image-placeholder'].classList.toggle('hidden', hasImage);
+      if (hasImage) {
+        els['image-preview'].src = state.editor.imageData;
+        window.requestAnimationFrame(syncRegionCanvasToImage);
+      } else {
+        els['image-preview'].removeAttribute('src');
+        clearAllSelectedRegions(false);
+      }
+    }
+
+    function renderExtractionMode() {
+      const isRegionMode = state.mode === 'region';
+      if (els['region-secondary-actions']) els['region-secondary-actions'].classList.toggle('active', isRegionMode);
+      [['single-extract-btn', state.mode === 'single'], ['region-mode-btn', isRegionMode], ['multi-extract-btn', state.mode === 'multi']].forEach(function(entry) {
+        const button = els[entry[0]];
+        const active = entry[1];
+        if (!button) return;
+        button.classList.toggle('primary', active);
+        button.classList.toggle('secondary', !active);
+      });
+      const uploadBox = els['image-preview-wrap'] ? els['image-preview-wrap'].closest('.upload-box') : null;
+      if (uploadBox) uploadBox.classList.toggle('region-mode-active', isRegionMode);
+      if (els['region-start-btn']) {
+        els['region-start-btn'].textContent = state.selectedRegions.length ? '다른 영역 추가' : '영역선택 시작';
+      }
+      if (els['region-remove-last-btn']) {
+        els['region-remove-last-btn'].disabled = !state.selectedRegions.length;
+      }
+      if (els['region-clear-btn']) {
+        els['region-clear-btn'].disabled = !state.selectedRegions.length;
+      }
+      syncRegionCanvasToImage();
+    }
+
+    function ensureExtractionReady() {
+      if (state.extraction.loading) return false;
+      if (!state.settings.apiKey) {
+        setExtractionError('먼저 설정 탭에서 Gemini API Key를 저장해 주세요.');
+        switchTab('settings');
+        return false;
+      }
+      if (!state.upload.base64 || !state.upload.mimeType) {
+        setExtractionError('문제 사진을 먼저 업로드해 주세요.');
+        return false;
+      }
+      return true;
+    }
+
+    async function handleSingleExtractClick() {
+      if (!ensureExtractionReady()) return;
+      state.mode = 'single';
+      renderExtractionMode();
+      clearExtractionError();
+      setExtractionBusy(true);
+      setExtractionMessage('전체 이미지를 기준으로 자동추출을 진행하는 중입니다.', 'info');
+
+      try {
+        const rawResponseText = await requestGeminiWithPrompt(SINGLE_OCR_PROMPT, state.upload.base64, state.upload.mimeType);
+        handleSingleLikeExtractionResult(rawResponseText);
+      } catch (error) {
+        handleExtractionFailure(error);
+      } finally {
+        setExtractionBusy(false);
+      }
+    }
+
+    function enterRegionMode() {
+      if (!state.upload.base64 || !state.upload.mimeType) {
+        setExtractionError('문제 사진을 먼저 업로드해 주세요.');
+        return;
+      }
+      state.mode = 'region';
+      state.regionSelection.armed = false;
+      clearExtractionError();
+      setExtractionMessage('선택영역 추출 모드입니다. 필요한 블록을 순서대로 선택하세요.', 'info');
+      renderExtractionMode();
+    }
+
+    function armRegionSelection() {
+      if (!state.upload.base64 || !state.upload.mimeType) {
+        setExtractionError('문제 사진을 먼저 업로드해 주세요.');
+        return;
+      }
+      state.mode = 'region';
+      state.regionSelection.armed = true;
+      clearExtractionError();
+      setExtractionMessage(state.selectedRegions.length ? '다음 영역 선택이 활성화되었습니다. 이미지 위에서 드래그하세요.' : '첫 번째 영역 선택이 활성화되었습니다. 이미지 위에서 드래그하세요.', 'info');
+      renderExtractionMode();
+    }
+
+    function removeLastSelectedRegion() {
+      if (!state.selectedRegions.length) {
+        showToast('제거할 선택 영역이 없습니다.');
+        return;
+      }
+      state.selectedRegions.pop();
+      renumberSelectedRegions();
+      state.regionSelection.armed = false;
+      renderRegionOverlay();
+      renderExtractionMode();
+      setExtractionMessage('마지막 선택 영역을 제거했습니다.', 'info');
+    }
+
+    function handleClearAllSelectedRegions() {
+      if (!state.selectedRegions.length) {
+        showToast('초기화할 선택 영역이 없습니다.');
+        return;
+      }
+      clearAllSelectedRegions();
+      renderExtractionMode();
+      setExtractionMessage('선택한 모든 영역을 초기화했습니다.', 'info');
+    }
+
+    function clearAllSelectedRegions(skipRender) {
+      state.selectedRegions = [];
+      state.regionSelection.dragging = false;
+      state.regionSelection.armed = false;
+      state.regionSelection.nextId = 1;
+      if (!skipRender) renderRegionOverlay();
+    }
+
+    function syncRegionCanvasToImage() {
+      const canvas = els['region-canvas'];
+      const image = els['image-preview'];
+      if (!canvas || !image || !image.src || image.classList.contains('hidden')) {
+        if (canvas) canvas.style.display = 'none';
+        return;
+      }
+      canvas.width = Math.max(1, image.clientWidth || 1);
+      canvas.height = Math.max(1, image.clientHeight || 1);
+      canvas.style.display = state.mode === 'region' ? 'block' : 'none';
+      renderRegionOverlay();
+    }
+
+    function renderRegionOverlay(draftRect) {
+      const canvas = els['region-canvas'];
+      if (!canvas || !canvas.width || !canvas.height) return;
+      const context = canvas.getContext('2d');
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      if (state.mode !== 'region') return;
+
+      context.fillStyle = 'rgba(15, 23, 42, 0.18)';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      getDisplayRectsFromSelectedRegions().forEach(function(item) {
+        drawRegionBox(context, item.rect, item.order);
+      });
+      if (draftRect && draftRect.width > 0 && draftRect.height > 0) {
+        drawRegionBox(context, draftRect, state.selectedRegions.length + 1, true);
+      }
+    }
+
+    function getDisplayRectsFromSelectedRegions() {
+      const image = els['image-preview'];
+      const canvas = els['region-canvas'];
+      if (!image || !canvas || !image.naturalWidth || !image.naturalHeight || !canvas.width || !canvas.height) return [];
+      const scaleX = canvas.width / image.naturalWidth;
+      const scaleY = canvas.height / image.naturalHeight;
+      return state.selectedRegions.map(function(region) {
+        return {
+          id: region.id,
+          order: region.order,
+          rect: {
+            x: region.x * scaleX,
+            y: region.y * scaleY,
+            width: region.width * scaleX,
+            height: region.height * scaleY
+          }
+        };
+      });
+    }
+
+    function drawRegionBox(context, rect, order, isDraft) {
+      context.clearRect(rect.x, rect.y, rect.width, rect.height);
+      context.strokeStyle = isDraft ? '#0ea5e9' : '#2563eb';
+      context.lineWidth = 2;
+      context.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.width, rect.height);
+      const labelText = String(order);
+      context.font = '700 14px system-ui, sans-serif';
+      const textWidth = context.measureText(labelText).width;
+      const labelWidth = textWidth + 18;
+      context.fillStyle = isDraft ? '#0ea5e9' : '#2563eb';
+      context.fillRect(rect.x, Math.max(0, rect.y - 28), labelWidth, 24);
+      context.fillStyle = '#ffffff';
+      context.fillText(labelText, rect.x + 9, Math.max(16, rect.y - 11));
+    }
+
+    function renumberSelectedRegions() {
+      state.selectedRegions = state.selectedRegions.map(function(region, index) {
+        return Object.assign({}, region, { order: index + 1 });
+      });
+    }
+
+    function handleRegionPointerDown(event) {
+      if (state.mode !== 'region' || !state.regionSelection.armed) return;
+      const point = getCanvasPoint(event);
+      state.regionSelection.dragging = true;
+      state.regionSelection.startX = point.x;
+      state.regionSelection.startY = point.y;
+      els['region-canvas'].setPointerCapture(event.pointerId);
+      renderRegionOverlay({ x: point.x, y: point.y, width: 0, height: 0 });
+    }
+
+    function handleRegionPointerMove(event) {
+      if (state.mode !== 'region' || !state.regionSelection.dragging) return;
+      const point = getCanvasPoint(event);
+      renderRegionOverlay(makeRect(state.regionSelection.startX, state.regionSelection.startY, point.x, point.y));
+    }
+
+    function handleRegionPointerUp(event) {
+      if (state.mode !== 'region' || !state.regionSelection.dragging) return;
+      const point = getCanvasPoint(event);
+      state.regionSelection.dragging = false;
+      if (els['region-canvas'].hasPointerCapture(event.pointerId)) {
+        els['region-canvas'].releasePointerCapture(event.pointerId);
+      }
+      const rect = makeRect(state.regionSelection.startX, state.regionSelection.startY, point.x, point.y);
+      const sourceRect = convertDisplayRectToSourceRect(rect);
+      if (!sourceRect || sourceRect.width < 24 || sourceRect.height < 24) {
+        renderRegionOverlay();
+        setExtractionError('선택 영역이 너무 작습니다');
+        return;
+      }
+      state.selectedRegions.push({
+        id: 'region-' + state.regionSelection.nextId,
+        order: state.selectedRegions.length + 1,
+        x: sourceRect.x,
+        y: sourceRect.y,
+        width: sourceRect.width,
+        height: sourceRect.height
+      });
+      state.regionSelection.nextId += 1;
+      state.regionSelection.armed = false;
+      clearExtractionError();
+      setExtractionMessage('영역 ' + state.selectedRegions.length + '개를 선택했습니다. 더 고르려면 영역선택 시작을 다시 누르세요.', 'info');
+      renderRegionOverlay();
+      renderExtractionMode();
+    }
+
+    function getCanvasPoint(event) {
+      const rect = els['region-canvas'].getBoundingClientRect();
+      return {
+        x: Math.max(0, Math.min(rect.width, event.clientX - rect.left)),
+        y: Math.max(0, Math.min(rect.height, event.clientY - rect.top))
+      };
+    }
+
+    function makeRect(x1, y1, x2, y2) {
+      return {
+        x: Math.min(x1, x2),
+        y: Math.min(y1, y2),
+        width: Math.abs(x2 - x1),
+        height: Math.abs(y2 - y1)
+      };
+    }
+
+    function convertDisplayRectToSourceRect(rect) {
+      const image = els['image-preview'];
+      const canvas = els['region-canvas'];
+      if (!image || !canvas.width || !canvas.height || !image.naturalWidth || !image.naturalHeight) return null;
+      const scaleX = image.naturalWidth / canvas.width;
+      const scaleY = image.naturalHeight / canvas.height;
+      return {
+        x: Math.round(rect.x * scaleX),
+        y: Math.round(rect.y * scaleY),
+        width: Math.round(rect.width * scaleX),
+        height: Math.round(rect.height * scaleY)
+      };
+    }
+
+    async function handleRegionExtractClick() {
+      if (!ensureExtractionReady()) return;
+      state.mode = 'region';
+      renderExtractionMode();
+      if (!state.selectedRegions.length) {
+        setExtractionError('먼저 영역을 선택하세요');
+        return;
+      }
+      if (state.selectedRegions.some(function(region) { return region.width < 24 || region.height < 24; })) {
+        setExtractionError('선택 영역이 너무 작습니다');
+        return;
+      }
+
+      setExtractionBusy(true);
+      clearExtractionError();
+      setExtractionMessage('선택한 영역들을 순서대로 결합해 OCR 추출하는 중입니다.', 'info');
+
+      try {
+        const cropped = await cropSelectedRegionsImage();
+        const rawResponseText = await requestGeminiWithPrompt(REGION_OCR_PROMPT, cropped.base64, cropped.mimeType);
+        handleSingleLikeExtractionResult(rawResponseText);
+      } catch (error) {
+        handleExtractionFailure(error);
+      } finally {
+        setExtractionBusy(false);
+      }
+    }
+
+    async function cropSelectedRegionsImage() {
+      const image = await loadImage(state.upload.dataUrl);
+      const orderedRegions = state.selectedRegions.slice().sort(function(a, b) { return a.order - b.order; });
+      const gap = 16;
+      const canvas = document.createElement('canvas');
+      canvas.width = orderedRegions.reduce(function(maxWidth, region) {
+        return Math.max(maxWidth, region.width);
+      }, 1);
+      canvas.height = orderedRegions.reduce(function(totalHeight, region, index) {
+        return totalHeight + region.height + (index ? gap : 0);
+      }, 0);
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      let offsetY = 0;
+      orderedRegions.forEach(function(region, index) {
+        context.drawImage(
+          image,
+          region.x, region.y, region.width, region.height,
+          0, offsetY, region.width, region.height
+        );
+        offsetY += region.height;
+        if (index < orderedRegions.length - 1) offsetY += gap;
+      });
+      const mimeType = state.upload.mimeType || 'image/png';
+      const dataUrl = canvas.toDataURL(mimeType);
+      return {
+        mimeType: mimeType,
+        dataUrl: dataUrl,
+        base64: dataUrl.split(',')[1]
+      };
+    }
+
+    function loadImage(dataUrl) {
+      return new Promise(function(resolve, reject) {
+        const image = new Image();
+        image.onload = function() { resolve(image); };
+        image.onerror = reject;
+        image.src = dataUrl;
+      });
+    }
+
+    async function handleMultiExtractClick() {
+      if (!ensureExtractionReady()) return;
+      state.mode = 'multi';
+      renderExtractionMode();
+      clearExtractionError();
+      setExtractionBusy(true);
+      setExtractionMessage('전체 페이지에서 여러 문제를 한 번에 추출하는 중입니다.', 'info');
+
+      try {
+        const rawResponseText = await requestGeminiWithPrompt(MULTI_OCR_PROMPT, state.upload.base64, state.upload.mimeType);
+        state.extraction.rawResponse = rawResponseText;
+        els['response-debug-text'].textContent = rawResponseText ? rawResponseText.slice(0, 4000) : '응답 텍스트가 없습니다.';
+        const parseResult = parseGeminiMultiResponse(rawResponseText);
+        if (parseResult.parsed) {
+          state.multi.pageType = parseResult.parsed.pageType;
+          state.multi.items = parseResult.parsed.problems;
+          state.multi.selectedIds = parseResult.parsed.problems.map(function(problem) { return problem._multiTempId; });
+          renderMultiReview();
+          setExtractionMessage('전체 추출 결과를 검토한 뒤 선택 저장 또는 전체 저장을 진행하세요.', parseResult.usedFallback ? 'warning' : 'info');
+          showToast('여러 문제를 추출했습니다. 검토 후 저장하세요.');
+        } else {
+          clearMultiResults(false);
+          applyManualFallback(rawResponseText);
+          setExtractionError('응답 JSON 파싱에 실패했습니다. 수동 입력 모드로 전환했으니 수정 후 저장해 주세요.');
+          showToast('JSON 파싱에 실패해 수동 입력 폼으로 전환했습니다.');
+        }
+      } catch (error) {
+        handleExtractionFailure(error);
+      } finally {
+        setExtractionBusy(false);
+      }
+    }
+
+    function setExtractionBusy(isBusy) {
+      state.extraction.loading = isBusy;
+      ['single-extract-btn', 'region-mode-btn', 'multi-extract-btn', 'region-start-btn', 'region-remove-last-btn', 'region-clear-btn', 'region-extract-btn', 'multi-save-selected-btn', 'multi-save-all-btn'].forEach(function(id) {
+        if (els[id]) els[id].disabled = isBusy;
+      });
+    }
+
+    function handleSingleLikeExtractionResult(rawResponseText) {
+      const previousMode = state.mode;
+      state.extraction.rawResponse = rawResponseText;
+      els['response-debug-text'].textContent = rawResponseText ? rawResponseText.slice(0, 4000) : '응답 텍스트가 없습니다.';
+      const parseResult = parseGeminiResponse(rawResponseText);
+      if (parseResult.parsed) {
+        applyExtractedProblem(parseResult.parsed);
+        clearMultiResults(false);
+        if (previousMode === 'region') {
+          state.mode = 'single';
+          clearAllSelectedRegions(false);
+          renderExtractionMode();
+        }
+        setExtractionMessage('OCR 결과를 편집 폼에 반영했습니다. 필요한 부분을 수정한 뒤 저장하세요.', parseResult.usedFallback ? 'warning' : 'info');
+        showToast('OCR 결과를 편집 폼에 반영했습니다.');
+      } else {
+        applyManualFallback(rawResponseText);
+        if (previousMode === 'region') {
+          state.mode = 'single';
+          clearAllSelectedRegions(false);
+          renderExtractionMode();
+        }
+        setExtractionError('응답 JSON 파싱에 실패했습니다. 수동 입력 모드로 전환했으니 수정 후 저장해 주세요.');
+        showToast('JSON 파싱에 실패해 수동 입력 폼으로 전환했습니다.');
+      }
+    }
+
+    function handleExtractionFailure(error) {
+      console.error(error);
+      state.extraction.rawResponse = '';
+      els['response-debug-text'].textContent = String(error.message || error);
+      setExtractionError('API 호출에 실패했습니다. ' + String(error.message || error));
+    }
+
+    async function requestGeminiWithPrompt(prompt, base64, mimeType) {
+      const model = state.settings.model || DEFAULT_MODEL;
+      const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
+      const payload = {
+        contents: [{
+          parts: [
+            { text: prompt },
+            { inline_data: { mime_type: mimeType, data: base64 } }
+          ]
+        }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          temperature: 0.1
+        }
+      };
+
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': state.settings.apiKey
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await response.json().catch(function() { return null; });
+      if (!response.ok) {
+        const message = data && data.error && data.error.message ? data.error.message : 'HTTP ' + response.status + ' ' + response.statusText;
+        throw new Error(message);
+      }
+      const text = extractTextFromGeminiPayload(data);
+      if (!text) throw new Error('Gemini 응답에서 텍스트를 찾지 못했습니다.');
+      return text;
+    }
+
+    function extractTextFromGeminiPayload(data) {
+      if (!data || !Array.isArray(data.candidates)) return '';
+      const texts = [];
+      data.candidates.forEach(function(candidate) {
+        const parts = candidate && candidate.content && Array.isArray(candidate.content.parts) ? candidate.content.parts : [];
+        parts.forEach(function(part) {
+          if (typeof part.text === 'string') texts.push(part.text);
+        });
+      });
+      return texts.join('\n').trim();
+    }
+
+    function parseGeminiResponse(rawText) {
+      if (!rawText || typeof rawText !== 'string') return { parsed: null, usedFallback: false };
+      const attempts = [rawText.trim(), stripCodeFences(rawText).trim(), extractBalancedJsonObject(rawText).trim()].filter(Boolean);
+      for (let i = 0; i < attempts.length; i += 1) {
+        try {
+          const parsed = JSON.parse(attempts[i]);
+          return { parsed: normalizeExtractedPayload(parsed, rawText), usedFallback: i > 0 };
+        } catch (error) {}
+      }
+      return { parsed: null, usedFallback: false };
+    }
+
+    function parseGeminiMultiResponse(rawText) {
+      if (!rawText || typeof rawText !== 'string') return { parsed: null, usedFallback: false };
+      const attempts = [rawText.trim(), stripCodeFences(rawText).trim(), extractBalancedJsonObject(rawText).trim()].filter(Boolean);
+      for (let i = 0; i < attempts.length; i += 1) {
+        try {
+          const parsed = JSON.parse(attempts[i]);
+          const problems = Array.isArray(parsed.problems) ? parsed.problems.map(function(problem, index) {
+            const normalized = normalizeExtractedPayload(problem, problem.rawText || rawText);
+            normalized.id = '';
+            normalized.createdAt = '';
+            normalized.updatedAt = '';
+            normalized.stats = createEmptyProblem().stats;
+            normalized._multiTempId = 'multi-' + index + '-' + Date.now();
+            return normalized;
+          }) : [];
+          return {
+            parsed: {
+              pageType: typeof parsed.pageType === 'string' ? parsed.pageType : 'unclear',
+              problems: problems
+            },
+            usedFallback: i > 0
+          };
+        } catch (error) {}
+      }
+      return { parsed: null, usedFallback: false };
+    }
+
+    function stripCodeFences(text) {
+      return text.replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/i, '');
+    }
+
+    function extractBalancedJsonObject(text) {
+      let start = text.indexOf('{');
+      while (start !== -1) {
+        let depth = 0;
+        let inString = false;
+        let escaped = false;
+        for (let i = start; i < text.length; i += 1) {
+          const char = text[i];
+          if (inString) {
+            if (escaped) escaped = false;
+            else if (char === '\\') escaped = true;
+            else if (char === '"') inString = false;
+            continue;
+          }
+          if (char === '"') inString = true;
+          else if (char === '{') depth += 1;
+          else if (char === '}') {
+            depth -= 1;
+            if (depth === 0) return text.slice(start, i + 1);
+          }
+        }
+        start = text.indexOf('{', start + 1);
+      }
+      return '';
+    }
+
+    function normalizeExtractedPayload(payload, rawResponseText) {
+      const normalized = createEmptyProblem();
+      normalized.id = state.editor.id || '';
+      normalized.createdAt = state.editor.createdAt || '';
+      normalized.updatedAt = state.editor.updatedAt || '';
+      normalized.sourceImageName = state.upload.fileName || state.editor.sourceImageName || '';
+      normalized.imageData = state.upload.dataUrl || state.editor.imageData || '';
+      normalized.questionType = normalizeQuestionType(payload.questionType);
+      normalized.questionNumber = String(payload.questionNumber || '').trim();
+      normalized.passage = String(payload.passage || '').trim();
+      normalized.question = String(payload.question || '').trim();
+      const legacyQuestionText = String(payload.questionText || '').trim();
+      if (!normalized.passage && !normalized.question && legacyQuestionText) normalized.question = legacyQuestionText;
+      normalized.questionText = composeQuestionText(normalized.passage, normalized.question) || legacyQuestionText;
+      normalized.choices = Array.isArray(payload.choices) ? payload.choices.map(function(choice) { return String(choice || '').trim(); }).filter(Boolean) : [];
+      if (!normalized.choices.length) normalized.choices = ['', '', '', ''];
+      normalized.answer = String(payload.answer || '').trim();
+      normalized.explanation = String(payload.explanation || '').trim();
+      normalized.subject = String(payload.subject || '').trim();
+      normalized.tags = Array.isArray(payload.tags) ? payload.tags.map(function(tag) { return String(tag || '').trim(); }).filter(Boolean) : [];
+      normalized.rawText = String(payload.rawText || rawResponseText || '').trim();
+      normalized.status = payload.needsReview ? 'review' : state.editor.status || 'review';
+      normalized.starred = state.editor.starred || false;
+      normalized.confidence = payload.confidence === undefined || payload.confidence === null || payload.confidence === '' ? '' : clampNumber(payload.confidence, 0, 100);
+      normalized.needsReview = payload.needsReview !== false;
+      normalized.stats = cloneProblem(state.editor).stats;
+      return normalized;
+    }
+
+    function applyExtractedProblem(problem) {
+      state.editor = normalizeProblem(Object.assign({}, state.editor, problem));
+      hydrateEditor(state.editor);
+      updatePreview();
+    }
+
+    function applyManualFallback(rawResponseText) {
+      const fallback = cloneProblem(state.editor);
+      fallback.rawText = String(rawResponseText || '').slice(0, 8000);
+      fallback.needsReview = true;
+      fallback.status = 'review';
+      if (!fallback.question && !fallback.questionText && fallback.rawText) fallback.question = fallback.rawText.slice(0, 400);
+      fallback.questionText = composeQuestionText(fallback.passage, fallback.question) || fallback.questionText;
+      state.editor = normalizeProblem(fallback);
+      hydrateEditor(state.editor);
+      updatePreview();
+    }
+
+
+    function hydrateEditor(problem) {
+      const normalized = normalizeProblem(problem);
+      state.editor = normalized;
+      els['editor-heading'].textContent = normalized.id ? '문제 편집 / 수정' : '문제 편집';
+      els['question-type'].value = normalized.questionType;
+      els['question-number'].value = normalized.questionNumber;
+      els['subject'].value = normalized.subject;
+      els['tags'].value = normalized.tags.join(', ');
+      els['passage-text'].value = normalized.passage;
+      els['question-field'].value = normalized.question || normalized.questionText;
+      els['answer'].value = normalized.answer;
+      els['source-image-name'].value = normalized.sourceImageName;
+      els['explanation'].value = normalized.explanation;
+      els['raw-text'].value = normalized.rawText;
+      els['editor-status'].value = normalized.status;
+      els['editor-confidence'].value = normalized.confidence === '' ? '' : normalized.confidence;
+      els['editor-starred'].checked = normalized.starred;
+      els['editor-needs-review'].checked = normalized.needsReview;
+      renderChoiceEditor();
+      renderEditorMeta();
+    }
+
+    function renderChoiceEditor() {
+      const choices = state.editor.choices.length ? state.editor.choices : ['', '', '', ''];
+      els['choices-editor'].innerHTML = choices.map(function(choice, index) {
+        return '<div class="choice-editor-item"><div class="choice-index">' + escapeHtml(String(index + 1)) + '</div><input class="input" data-choice-index="' + index + '" value="' + escapeAttribute(choice) + '" placeholder="선택지 내용을 입력하세요." /><button class="icon-button" data-remove-choice="' + index + '" type="button" aria-label="선택지 삭제">삭제</button></div>';
+      }).join('');
+    }
+
+    function handleChoiceInput(event) {
+      const input = event.target.closest('[data-choice-index]');
+      if (!input) return;
+      const index = Number(input.dataset.choiceIndex);
+      state.editor.choices[index] = input.value;
+    }
+
+    function handleChoiceRemove(event) {
+      const button = event.target.closest('[data-remove-choice]');
+      if (!button) return;
+      const index = Number(button.dataset.removeChoice);
+      state.editor.choices.splice(index, 1);
+      if (!state.editor.choices.length) state.editor.choices = ['', '', '', ''];
+      renderChoiceEditor();
+    }
+
+    function addChoiceInput() {
+      state.editor.choices.push('');
+      renderChoiceEditor();
+    }
+
+    function renderEditorMeta() {
+      const badges = [];
+      badges.push('<span class="badge ' + (state.editor.status === 'correct' ? 'correct' : 'review') + '">' + (state.editor.status === 'correct' ? '맞춘 문제' : '다시 볼 문제') + '</span>');
+      if (state.editor.questionNumber) badges.push('<span class="badge ghost">문항 ' + escapeHtml(state.editor.questionNumber) + '</span>');
+      if (state.editor.starred) badges.push('<span class="badge starred">별표</span>');
+      if (state.editor.needsReview) badges.push('<span class="badge ghost">검토 필요</span>');
+      if (state.editor.confidence !== '') badges.push('<span class="badge ghost">신뢰도 ' + escapeHtml(String(state.editor.confidence)) + '</span>');
+      els['editor-meta-badges'].innerHTML = badges.join('');
+    }
+
+    async function saveEditorProblem(event) {
+      event.preventDefault();
+      const draft = collectEditorForm();
+      const validationError = validateProblem(draft);
+      if (validationError) {
+        setExtractionError(validationError);
+        switchTab('add');
+        return;
+      }
+      const now = new Date().toISOString();
+      const normalized = normalizeProblem(draft);
+      normalized.id = normalized.id || generateId();
+      normalized.createdAt = normalized.createdAt || now;
+      normalized.updatedAt = now;
+      normalized.imageData = state.upload.dataUrl || normalized.imageData || '';
+      normalized.sourceImageName = normalized.sourceImageName || state.upload.fileName || '';
+      await dbPut(STORE_PROBLEMS, normalized);
+      await refreshProblems();
+      state.editor = cloneProblem(normalized);
+      hydrateEditor(state.editor);
+      renderAll();
+      showToast('문제를 저장했습니다.');
+      clearExtractionError();
+      setExtractionMessage('저장이 완료되었습니다. 같은 폼을 이어서 수정하거나 새 문제 폼으로 초기화할 수 있습니다.', 'info');
+      if (!state.solve.selectedProblemId) selectSolveProblem(normalized.id);
+    }
+
+    function collectEditorForm() {
+      const draft = cloneProblem(state.editor);
+      draft.questionType = els['question-type'].value;
+      draft.questionNumber = els['question-number'].value.trim();
+      draft.subject = els['subject'].value.trim();
+      draft.tags = parseTags(els['tags'].value);
+      draft.passage = els['passage-text'].value.trim();
+      draft.question = els['question-field'].value.trim();
+      draft.questionText = composeQuestionText(draft.passage, draft.question);
+      draft.choices = Array.from(els['choices-editor'].querySelectorAll('[data-choice-index]')).map(function(input) { return input.value.trim(); });
+      draft.answer = els['answer'].value.trim();
+      draft.sourceImageName = els['source-image-name'].value.trim();
+      draft.explanation = els['explanation'].value.trim();
+      draft.rawText = els['raw-text'].value.trim();
+      draft.status = els['editor-status'].value;
+      draft.starred = els['editor-starred'].checked;
+      draft.confidence = els['editor-confidence'].value === '' ? '' : clampNumber(els['editor-confidence'].value, 0, 100);
+      draft.needsReview = els['editor-needs-review'].checked;
+      draft.imageData = state.upload.dataUrl || draft.imageData || '';
+      draft.stats = draft.stats || createEmptyProblem().stats;
+      return draft;
+    }
+
+    function validateProblem(problem) {
+      if (!problem.questionText) return '문제는 비워둘 수 없습니다.';
+      if (problem.questionType === 'multiple-choice') {
+        const filledChoices = problem.choices.filter(Boolean);
+        if (filledChoices.length < 2) return '객관식 문제는 최소 2개 이상의 선택지가 필요합니다.';
+      }
+      return '';
+    }
+
+    function resetEditor() {
+      state.editor = createEmptyProblem();
+      state.upload = { fileName: '', mimeType: '', dataUrl: '', base64: '' };
+      state.extraction.rawResponse = '';
+      state.mode = 'single';
+      clearAllSelectedRegions(false);
+      clearMultiResults(false);
+      hydrateEditor(state.editor);
+      updatePreview();
+      renderExtractionMode();
+      renderMultiReview();
+      els['problem-image'].value = '';
+      els['response-debug-text'].textContent = '아직 응답이 없습니다.';
+      clearExtractionError();
+      setExtractionMessage('새 문제 입력을 시작할 수 있도록 폼을 초기화했습니다.', 'info');
+    }
+
+    function duplicateEditorProblem() {
+      const duplicate = collectEditorForm();
+      duplicate.id = '';
+      duplicate.createdAt = '';
+      duplicate.updatedAt = '';
+      duplicate.stats = createEmptyProblem().stats;
+      state.editor = normalizeProblem(duplicate);
+      hydrateEditor(state.editor);
+      showToast('현재 폼 내용을 새 문제용 복제본으로 전환했습니다.');
+    }
+
+    function parseTags(value) {
+      return String(value || '').split(',').map(function(tag) { return tag.trim(); }).filter(Boolean);
+    }
+
+    function setExtractionMessage(message, kind) {
+      state.extraction.info = message;
+      if (!els['extract-feedback']) return;
+      els['extract-feedback'].textContent = message;
+      els['extract-feedback'].classList.remove('hidden', 'info-box', 'warning-box');
+      els['extract-feedback'].classList.add(kind === 'warning' ? 'warning-box' : 'info-box');
+    }
+
+    function clearExtractionError() {
+      state.extraction.error = '';
+      if (!els['extract-error']) return;
+      els['extract-error'].textContent = '';
+      els['extract-error'].classList.add('hidden');
+    }
+
+    function setExtractionError(message) {
+      state.extraction.error = message;
+      if (!els['extract-error']) return;
+      els['extract-error'].textContent = message;
+      els['extract-error'].classList.remove('hidden');
+    }
+
+    function renderMultiReview() {
+      const items = state.multi.items || [];
+      const hasItems = items.length > 0;
+      if (!els['multi-review-panel'] || !els['multi-review-list']) return;
+      els['multi-review-panel'].classList.toggle('hidden', !hasItems);
+      if (!hasItems) {
+        els['multi-review-list'].innerHTML = '';
+        return;
+      }
+      if (els['multi-review-meta']) els['multi-review-meta'].textContent = 'pageType: ' + state.multi.pageType + ' · 추출 문항 수: ' + items.length;
+      els['multi-review-list'].innerHTML = items.map(function(problem) {
+        const checked = state.multi.selectedIds.includes(problem._multiTempId);
+        return [
+          '<label class="multi-review-item ' + (checked ? 'is-selected' : '') + '">',
+          '<span class="check-row"><input type="checkbox" data-multi-id="' + problem._multiTempId + '"' + (checked ? ' checked' : '') + ' /><span><strong>' + escapeHtml(formatQuestionHeading(problem)) + '</strong><br /><span class="muted">' + escapeHtml(shorten(getProblemTitleText(problem) || problem.rawText || '추출 내용 없음', 160)) + '</span></span></span>',
+          '<span class="badge-row">',
+          '<span class="badge ' + (problem.status === 'correct' ? 'correct' : 'review') + '">' + (problem.status === 'correct' ? '맞춘 문제' : '다시 볼 문제') + '</span>',
+          problem.needsReview ? '<span class="badge ghost">검토 필요</span>' : '',
+          problem.questionType ? '<span class="badge ghost">' + escapeHtml(problem.questionType) + '</span>' : '',
+          '</span>',
+          '</label>'
+        ].join('');
+      }).join('');
+    }
+
+    function handleMultiSelectionChange(event) {
+      const checkbox = event.target.closest('[data-multi-id]');
+      if (!checkbox) return;
+      const id = checkbox.dataset.multiId;
+      if (checkbox.checked) {
+        if (!state.multi.selectedIds.includes(id)) state.multi.selectedIds.push(id);
+      } else {
+        state.multi.selectedIds = state.multi.selectedIds.filter(function(item) { return item !== id; });
+      }
+      renderMultiReview();
+    }
+
+    async function saveSelectedMultiResults() {
+      if (!state.multi.selectedIds.length) {
+        showToast('저장할 문제를 먼저 선택해 주세요.');
+        return;
+      }
+      await saveMultiItems(state.multi.selectedIds);
+    }
+
+    async function saveAllMultiResults() {
+      const ids = state.multi.items.map(function(item) { return item._multiTempId; });
+      if (!ids.length) {
+        showToast('저장할 추출 결과가 없습니다.');
+        return;
+      }
+      await saveMultiItems(ids);
+    }
+
+    async function saveMultiItems(ids) {
+      const selectedSet = new Set(ids);
+      const now = new Date().toISOString();
+      const itemsToSave = state.multi.items.filter(function(item) { return selectedSet.has(item._multiTempId); });
+      for (let i = 0; i < itemsToSave.length; i += 1) {
+        const draft = normalizeProblem(itemsToSave[i]);
+        draft.id = generateId();
+        draft.createdAt = now;
+        draft.updatedAt = now;
+        draft.sourceImageName = state.upload.fileName || draft.sourceImageName || '';
+        draft.imageData = state.upload.dataUrl || draft.imageData || '';
+        draft.stats = createEmptyProblem().stats;
+        delete draft._multiTempId;
+        await dbPut(STORE_PROBLEMS, draft);
+      }
+      state.multi.items = state.multi.items.filter(function(item) { return !selectedSet.has(item._multiTempId); });
+      state.multi.selectedIds = state.multi.items.map(function(item) { return item._multiTempId; });
+      await refreshProblems();
+      renderAll();
+      showToast(itemsToSave.length + '개의 문제를 저장했습니다.');
+    }
+
+    function clearMultiResults(render) {
+      state.multi.pageType = 'unclear';
+      state.multi.items = [];
+      state.multi.selectedIds = [];
+      if (render !== false) renderMultiReview();
+    }
+
+    function getFilteredProblems() {
+      let items = state.problems.slice();
+      const filters = state.listFilters;
+      if (filters.scope === 'correct') items = items.filter(function(problem) { return problem.status === 'correct'; });
+      else if (filters.scope === 'review') items = items.filter(function(problem) { return problem.status === 'review'; });
+      else if (filters.scope === 'starred') items = items.filter(function(problem) { return problem.starred; });
+
+      if (filters.search.trim()) {
+        const query = filters.search.trim().toLowerCase();
+        items = items.filter(function(problem) { return getProblemSearchText(problem).toLowerCase().includes(query); });
+      }
+      if (filters.subject !== 'all') items = items.filter(function(problem) { return problem.subject === filters.subject; });
+      if (filters.tag !== 'all') items = items.filter(function(problem) { return problem.tags.includes(filters.tag); });
+
+      items.sort(function(a, b) {
+        if (filters.prioritizeWrong) {
+          const wrongDiff = Number(isRecentWrong(b)) - Number(isRecentWrong(a));
+          if (wrongDiff !== 0) return wrongDiff;
+        }
+        if (filters.sort === 'oldest') return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+        if (filters.sort === 'random') return seededScore(a.id, filters.randomSeed) - seededScore(b.id, filters.randomSeed);
+        return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+      });
+      return items;
+    }
+
+    function renderList() {
+      const filtered = getFilteredProblems();
+      const subjects = uniqueValues(state.problems.map(function(problem) { return problem.subject; }).filter(Boolean));
+      const tags = uniqueValues(state.problems.flatMap(function(problem) { return problem.tags; }).filter(Boolean));
+
+      document.querySelectorAll('#list-scope-row [data-scope]').forEach(function(button) {
+        button.classList.toggle('active', button.dataset.scope === state.listFilters.scope);
+      });
+      document.querySelectorAll('[data-sort]').forEach(function(button) {
+        button.classList.toggle('active', button.dataset.sort === state.listFilters.sort);
+      });
+      setSelectOptions(els['subject-filter'], subjects, '전체 과목', state.listFilters.subject);
+      setSelectOptions(els['tag-filter'], tags, '전체 태그', state.listFilters.tag);
+      els['search-input'].value = state.listFilters.search;
+      els['prioritize-wrong'].checked = state.listFilters.prioritizeWrong;
+      els['list-summary-text'].textContent = filtered.length ? filtered.length + '개의 문제가 표시되고 있습니다.' : '조건에 맞는 문제가 없습니다.';
+
+      const meta = ['<span class="chip">전체 ' + state.problems.length + '</span>', '<span class="chip">표시 ' + filtered.length + '</span>'];
+      if (state.listFilters.sort === 'random') meta.push('<span class="chip">랜덤 순</span>');
+      if (state.listFilters.prioritizeWrong) meta.push('<span class="chip">최근 틀린 문제 우선</span>');
+      els['list-summary-meta'].innerHTML = meta.join('');
+
+      if (!state.problems.length) {
+        els['problem-list'].innerHTML = '<div class="empty-state">저장된 문제가 없습니다. 먼저 문제 추가 탭에서 이미지를 업로드하거나 수동으로 문제를 입력해 주세요.</div>';
+        return;
+      }
+      if (!filtered.length) {
+        els['problem-list'].innerHTML = '<div class="empty-state">현재 필터와 검색 조건에 맞는 문제가 없습니다. 범위를 넓혀 보세요.</div>';
+        return;
+      }
+      els['problem-list'].innerHTML = filtered.map(renderProblemCard).join('');
+    }
+
+    function renderProblemCard(problem) {
+      const titleText = shorten(getProblemTitleText(problem), 160);
+      const cardHeading = problem.questionNumber ? '문항 ' + problem.questionNumber : titleText;
+      const accuracy = getAccuracy(problem);
+      const tags = problem.tags.slice(0, 4).map(function(tag) { return '<span class="chip">#' + escapeHtml(tag) + '</span>'; }).join('');
+      const lastSolved = problem.stats.lastSolvedAt ? formatDate(problem.stats.lastSolvedAt) : '아직 풀이 기록 없음';
+      return [
+        '<article class="problem-card">',
+        '<div class="badge-row">',
+        '<span class="badge ' + (problem.status === 'correct' ? 'correct' : 'review') + '">' + (problem.status === 'correct' ? '맞춘 문제' : '다시 볼 문제') + '</span>',
+        problem.starred ? '<span class="badge starred">별표</span>' : '',
+        problem.needsReview ? '<span class="badge ghost">검토 필요</span>' : '',
+        '<span class="badge ghost">' + escapeHtml(problem.subject || '과목 미지정') + '</span>',
+        '</div>',
+        '<h3>' + escapeHtml(cardHeading || '문제') + '</h3>',
+        renderProblemTextSections(problem, true),
+        '<p>' + escapeHtml(problem.answer ? '정답: ' + problem.answer : '정답 미입력') + '</p>',
+        '<div class="meta-row"><span class="chip">시도 ' + problem.stats.attempts + '회</span><span class="chip">정답률 ' + accuracy + '%</span><span class="chip">최근 풀이 ' + escapeHtml(lastSolved) + '</span>' + (isRecentWrong(problem) ? '<span class="chip">최근 오답</span>' : '') + '</div>',
+        tags ? '<div class="meta-row">' + tags + '</div>' : '',
+        '<div class="card-actions">',
+        '<button class="action-button secondary" data-action="toggle-status" data-id="' + problem.id + '">' + (problem.status === 'correct' ? '다시 볼로' : '맞춘 문제로') + '</button>',
+        '<button class="action-button secondary" data-action="toggle-star" data-id="' + problem.id + '">' + (problem.starred ? '별표 해제' : '별표') + '</button>',
+        '<button class="action-button secondary" data-action="edit" data-id="' + problem.id + '">수정</button>',
+        '<button class="action-button primary" data-action="solve" data-id="' + problem.id + '">다시 풀기</button>',
+        '<button class="action-button danger" data-action="delete" data-id="' + problem.id + '">삭제</button>',
+        '</div>',
+        '</article>'
+      ].join('');
+    }
+
+    async function handleProblemCardAction(event) {
+      const button = event.target.closest('[data-action]');
+      if (!button) return;
+      const problem = state.problems.find(function(item) { return item.id === button.dataset.id; });
+      if (!problem) return;
+
+      if (button.dataset.action === 'delete') {
+        if (!confirm('이 문제를 삭제할까요?')) return;
+        await dbDelete(STORE_PROBLEMS, problem.id);
+        await refreshProblems();
+        if (state.solve.selectedProblemId === problem.id) {
+          state.solve.selectedProblemId = '';
+          state.solve.result = null;
+        }
+        renderAll();
+        showToast('문제를 삭제했습니다.');
+        return;
+      }
+      if (button.dataset.action === 'edit') {
+        openProblemInEditor(problem);
+        return;
+      }
+      if (button.dataset.action === 'solve') {
+        selectSolveProblem(problem.id);
+        switchTab('solve');
+        return;
+      }
+      if (button.dataset.action === 'toggle-status') {
+        const updated = cloneProblem(problem);
+        updated.status = updated.status === 'correct' ? 'review' : 'correct';
+        updated.updatedAt = new Date().toISOString();
+        await dbPut(STORE_PROBLEMS, updated);
+        await refreshProblems();
+        renderAll();
+        showToast('문제 상태를 변경했습니다.');
+        return;
+      }
+      if (button.dataset.action === 'toggle-star') {
+        const updated = cloneProblem(problem);
+        updated.starred = !updated.starred;
+        updated.updatedAt = new Date().toISOString();
+        await dbPut(STORE_PROBLEMS, updated);
+        await refreshProblems();
+        renderAll();
+        showToast('별표 상태를 변경했습니다.');
+      }
+    }
+
+    function openProblemInEditor(problem) {
+      state.editor = cloneProblem(problem);
+      state.mode = 'single';
+      clearAllSelectedRegions(false);
+      clearMultiResults(false);
+      if (problem.imageData) {
+        state.upload = {
+          fileName: problem.sourceImageName || '',
+          mimeType: guessMimeTypeFromDataUrl(problem.imageData),
+          dataUrl: problem.imageData,
+          base64: problem.imageData.includes(',') ? problem.imageData.split(',')[1] : ''
+        };
+      } else {
+        state.upload = { fileName: '', mimeType: '', dataUrl: '', base64: '' };
+      }
+      hydrateEditor(state.editor);
+      updatePreview();
+      renderExtractionMode();
+      switchTab('add');
+      setExtractionMessage('기존 문제를 편집 화면으로 불러왔습니다.', 'info');
+    }
+
+    function guessMimeTypeFromDataUrl(dataUrl) {
+      const match = /^data:(.*?);base64,/i.exec(dataUrl || '');
+      return match ? match[1] : 'image/jpeg';
+    }
+
+    function getSolveProblems() {
+      let items = state.problems.slice();
+      if (state.solve.scope === 'review') items = items.filter(function(problem) { return problem.status === 'review'; });
+      else if (state.solve.scope === 'starred') items = items.filter(function(problem) { return problem.starred; });
+      else if (state.solve.scope === 'correct') items = items.filter(function(problem) { return problem.status === 'correct'; });
+
+      items.sort(function(a, b) {
+        if (state.solve.sort === 'latest') return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+        if (state.solve.sort === 'oldest') return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+        return seededScore(a.id, state.solve.randomSeed) - seededScore(b.id, state.solve.randomSeed);
+      });
+      return items;
+    }
+
+    function renderSolve() {
+      const pool = getSolveProblems();
+      document.querySelectorAll('#solve-scope-row [data-solve-scope]').forEach(function(button) {
+        button.classList.toggle('active', button.dataset.solveScope === state.solve.scope);
+      });
+      els['solve-sort'].value = state.solve.sort;
+      setSolveSelectOptions(pool);
+      renderSolveList(pool);
+
+      if (!pool.length) {
+        els['solve-empty'].classList.remove('hidden');
+        els['solve-content'].classList.add('hidden');
+        els['solve-meta-badges'].innerHTML = '';
+        return;
+      }
+      if (!state.solve.selectedProblemId || !pool.some(function(problem) { return problem.id === state.solve.selectedProblemId; })) {
+        selectSolveProblem(pool[0].id, true);
+        return;
+      }
+      els['solve-empty'].classList.add('hidden');
+      els['solve-content'].classList.remove('hidden');
+      renderSolveProblem();
+    }
+
+    function renderSolveList(pool) {
+      if (!pool.length) {
+        els['solve-list'].innerHTML = '<div class="empty-state">현재 복습 범위에 문제가 없습니다.</div>';
+        return;
+      }
+      els['solve-list'].innerHTML = pool.slice(0, 12).map(function(problem) {
+        return '<div class="solve-list-item ' + (problem.id === state.solve.selectedProblemId ? 'active' : '') + '" data-solve-id="' + problem.id + '"><div class="badge-row"><span class="badge ' + (problem.status === 'correct' ? 'correct' : 'review') + '">' + (problem.status === 'correct' ? '맞춤' : '복습') + '</span>' + (problem.starred ? '<span class="badge starred">별표</span>' : '') + '</div><strong>' + escapeHtml(shorten(formatQuestionHeading(problem, getProblemTitleText(problem)), 80)) + '</strong><span class="muted">시도 ' + problem.stats.attempts + '회 · 최근 ' + escapeHtml(problem.stats.lastSolvedAt ? formatDate(problem.stats.lastSolvedAt) : '미풀이') + '</span></div>';
+      }).join('');
+    }
+
+    function setSolveSelectOptions(pool) {
+      const options = ['<option value="">문제를 선택하세요</option>'].concat(pool.map(function(problem) {
+        return '<option value="' + problem.id + '"' + (problem.id === state.solve.selectedProblemId ? ' selected' : '') + '>' + escapeHtml(shorten(formatQuestionHeading(problem, getProblemTitleText(problem)), 80)) + '</option>';
+      }));
+      els['solve-select'].innerHTML = options.join('');
+    }
+
+    function selectSolveProblem(problemId, silent) {
+      const pool = getSolveProblems();
+      const problem = pool.find(function(item) { return item.id === problemId; }) || state.problems.find(function(item) { return item.id === problemId; });
+      if (!problem) return;
+      state.solve.selectedProblemId = problem.id;
+      state.solve.selectedAnswer = problem.stats.lastUserAnswer || '';
+      state.solve.result = null;
+      state.solve.revealOnly = false;
+      if (!silent) renderSolve();
+      else renderSolveProblem();
+    }
+
+    function syncSolveSelectionAfterFilter() {
+      const pool = getSolveProblems();
+      if (!pool.length) {
+        state.solve.selectedProblemId = '';
+        state.solve.selectedAnswer = '';
+        state.solve.result = null;
+        return;
+      }
+      if (!pool.some(function(problem) { return problem.id === state.solve.selectedProblemId; })) {
+        state.solve.selectedProblemId = pool[0].id;
+        state.solve.selectedAnswer = pool[0].stats.lastUserAnswer || '';
+        state.solve.result = null;
+        state.solve.revealOnly = false;
+      }
+    }
+
+    function renderSolveProblem() {
+      const problem = state.problems.find(function(item) { return item.id === state.solve.selectedProblemId; });
+      if (!problem) {
+        els['solve-empty'].classList.remove('hidden');
+        els['solve-content'].classList.add('hidden');
+        return;
+      }
+
+      els['solve-empty'].classList.add('hidden');
+      els['solve-content'].classList.remove('hidden');
+      els['solve-question-text'].textContent = formatQuestionForSolve(problem);
+      els['solve-edit-answer'].value = problem.answer;
+      els['solve-edit-status'].value = problem.status;
+      els['subjective-answer'].value = state.solve.selectedAnswer;
+
+      const badges = [
+        '<span class="badge ' + (problem.status === 'correct' ? 'correct' : 'review') + '">' + (problem.status === 'correct' ? '맞춘 문제' : '다시 볼 문제') + '</span>',
+        problem.starred ? '<span class="badge starred">별표</span>' : '',
+        problem.questionNumber ? '<span class="badge ghost">문항 ' + escapeHtml(problem.questionNumber) + '</span>' : '',
+        '<span class="badge ghost">' + escapeHtml(problem.subject || '과목 미지정') + '</span>',
+        '<span class="badge ghost">시도 ' + problem.stats.attempts + '회</span>'
+      ];
+      els['solve-meta-badges'].innerHTML = badges.join('');
+
+      const isMultipleChoice = problem.questionType === 'multiple-choice' && problem.choices.filter(Boolean).length > 0;
+      els['subjective-answer-wrap'].classList.toggle('hidden', isMultipleChoice);
+
+      if (isMultipleChoice) {
+        els['solve-choice-group'].innerHTML = problem.choices.filter(Boolean).map(function(choice, index) {
+          const marker = index + 1;
+          const selected = state.solve.selectedAnswer === choice;
+          let extraClass = selected ? ' selected' : '';
+          if (state.solve.result || state.solve.revealOnly) {
+            const correctChoice = isChoiceCorrect(problem, choice, index);
+            const wrongSelected = selected && !correctChoice;
+            if (correctChoice) extraClass += ' correct-answer';
+            else if (wrongSelected) extraClass += ' user-wrong';
+          }
+          return '<button class="choice-button' + extraClass + '" type="button" data-choice-value="' + escapeAttribute(choice) + '"><span class="choice-marker">' + marker + '</span><span>' + escapeHtml(choice) + '</span></button>';
+        }).join('');
+      } else {
+        els['solve-choice-group'].innerHTML = '';
+      }
+      renderSolveResult(problem);
+    }
+
+    async function submitSolveAnswer() {
+      const problem = state.problems.find(function(item) { return item.id === state.solve.selectedProblemId; });
+      if (!problem) return;
+      const userAnswer = String(state.solve.selectedAnswer || '').trim();
+      if (!userAnswer) {
+        showToast('답안을 먼저 선택하거나 입력해 주세요.');
+        return;
+      }
+
+      const isCorrect = checkUserAnswer(problem, userAnswer);
+      const updated = cloneProblem(problem);
+      updated.stats.attempts += 1;
+      updated.stats.lastSolvedAt = new Date().toISOString();
+      updated.stats.lastUserAnswer = userAnswer;
+      updated.stats.lastResult = isCorrect ? 'correct' : 'wrong';
+      if (isCorrect) {
+        updated.stats.correct += 1;
+        updated.status = 'correct';
+      } else {
+        updated.stats.wrong += 1;
+        updated.status = 'review';
+      }
+      updated.updatedAt = new Date().toISOString();
+
+      await dbPut(STORE_PROBLEMS, updated);
+      await refreshProblems();
+      state.solve.selectedProblemId = updated.id;
+      state.solve.selectedAnswer = userAnswer;
+      state.solve.result = { isCorrect: isCorrect, userAnswer: userAnswer };
+      state.solve.revealOnly = false;
+      renderAll();
+      showToast(isCorrect ? '정답입니다. 기록을 저장했습니다.' : '오답입니다. 복습 상태로 저장했습니다.');
+    }
+
+    function revealAnswerOnly() {
+      const problem = state.problems.find(function(item) { return item.id === state.solve.selectedProblemId; });
+      if (!problem) return;
+      state.solve.result = null;
+      state.solve.revealOnly = true;
+      renderSolveProblem();
+    }
+
+    async function saveSolveMetadata() {
+      const problem = state.problems.find(function(item) { return item.id === state.solve.selectedProblemId; });
+      if (!problem) return;
+      const updated = cloneProblem(problem);
+      updated.answer = els['solve-edit-answer'].value.trim();
+      updated.status = els['solve-edit-status'].value;
+      updated.updatedAt = new Date().toISOString();
+      await dbPut(STORE_PROBLEMS, updated);
+      await refreshProblems();
+      renderAll();
+      showToast('정답과 상태를 저장했습니다.');
+    }
+
+    async function toggleSolveStar() {
+      const problem = state.problems.find(function(item) { return item.id === state.solve.selectedProblemId; });
+      if (!problem) return;
+      const updated = cloneProblem(problem);
+      updated.starred = !updated.starred;
+      updated.updatedAt = new Date().toISOString();
+      await dbPut(STORE_PROBLEMS, updated);
+      await refreshProblems();
+      renderAll();
+      showToast(updated.starred ? '별표 문제로 표시했습니다.' : '별표를 해제했습니다.');
+    }
+
+    function openCurrentSolveProblemInEditor() {
+      const problem = state.problems.find(function(item) { return item.id === state.solve.selectedProblemId; });
+      if (problem) openProblemInEditor(problem);
+    }
+
+    function renderSolveResult(problem) {
+      if (!state.solve.result && !state.solve.revealOnly) {
+        const accuracy = getAccuracy(problem);
+        els['solve-result'].innerHTML = '<div class="info-box"><strong>현재 기록</strong><br />시도 ' + problem.stats.attempts + '회 · 정답률 ' + accuracy + '% · 최근 제출 답안 ' + escapeHtml(problem.stats.lastUserAnswer || '없음') + '</div>';
+        return;
+      }
+      const isCorrect = state.solve.result ? state.solve.result.isCorrect : null;
+      const title = state.solve.revealOnly ? '정답과 해설' : (isCorrect ? '정답입니다.' : '오답입니다.');
+      const panelClass = state.solve.revealOnly ? 'result-panel correct' : 'result-panel ' + (isCorrect ? 'correct' : 'wrong');
+      const parts = ['<div class="' + panelClass + '"><div class="result-title">' + escapeHtml(title) + '</div><div><strong>정답</strong><br />' + escapeHtml(problem.answer || '저장된 정답이 없습니다.') + '</div>'];
+      if (state.solve.result) parts.push('<div><strong>내 답안</strong><br />' + escapeHtml(state.solve.result.userAnswer || '없음') + '</div>');
+      if (problem.explanation) parts.push('<div><strong>해설</strong><br />' + escapeHtml(problem.explanation) + '</div>');
+      if (problem.rawText) parts.push('<details class="debug-panel"><summary>원본 OCR 텍스트 보기</summary><pre>' + escapeHtml(problem.rawText) + '</pre></details>');
+      parts.push('</div>');
+      els['solve-result'].innerHTML = parts.join('');
+    }
+
+    function checkUserAnswer(problem, userAnswer) {
+      const answer = normalizeComparableText(problem.answer);
+      const user = normalizeComparableText(userAnswer);
+      if (!answer) return false;
+      if (answer === user) return true;
+
+      const filledChoices = problem.choices.filter(Boolean);
+      if (filledChoices.length) {
+        const selectedIndex = filledChoices.findIndex(function(choice) { return normalizeComparableText(choice) === user; });
+        const correctIndex = filledChoices.findIndex(function(choice) { return normalizeComparableText(choice) === answer; });
+        if (selectedIndex !== -1) {
+          const aliases = getChoiceAliases(selectedIndex, filledChoices[selectedIndex]);
+          if (aliases.includes(answer)) return true;
+        }
+        if (correctIndex !== -1) {
+          const correctAliases = getChoiceAliases(correctIndex, filledChoices[correctIndex]);
+          if (correctAliases.includes(user)) return true;
+        }
+      }
+      return false;
+    }
+
+    function isChoiceCorrect(problem, choice, index) {
+      const answer = normalizeComparableText(problem.answer);
+      const aliases = getChoiceAliases(index, choice);
+      return aliases.includes(answer);
+    }
+
+    function getChoiceAliases(index, choice) {
+      const number = index + 1;
+      const letter = String.fromCharCode(65 + index);
+      const circled = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'];
+      return [
+        normalizeComparableText(choice),
+        normalizeComparableText(String(number)),
+        normalizeComparableText(number + '번'),
+        normalizeComparableText(letter),
+        normalizeComparableText(letter + '.'),
+        normalizeComparableText(circled[index] || '')
+      ].filter(Boolean);
+    }
+
+    function normalizeComparableText(value) {
+      return String(value || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.)]/g, '');
+    }
+
+    function isRecentWrong(problem) {
+      return problem.stats && problem.stats.lastResult === 'wrong';
+    }
+
+    function getAccuracy(problem) {
+      if (!problem.stats.attempts) return 0;
+      return Math.round((problem.stats.correct / problem.stats.attempts) * 100);
+    }
+
+    function populateSettingsInputs() {
+      if (els['api-key']) els['api-key'].value = state.settings.apiKey;
+      if (els['model-name']) els['model-name'].value = state.settings.model;
+    }
+
+    function toggleApiKeyVisibility() {
+      const isPassword = els['api-key'].type === 'password';
+      els['api-key'].type = isPassword ? 'text' : 'password';
+      els['toggle-key-visibility'].textContent = isPassword ? '숨기기' : '보기';
+    }
+
+    async function saveApiKey() {
+      state.settings.apiKey = els['api-key'].value.trim();
+      await saveSettingsToDb();
+      showToast(state.settings.apiKey ? 'API Key를 저장했습니다.' : 'API Key 입력값이 비어 있습니다.');
+      updateStorageStatus();
+    }
+
+    async function saveModelName() {
+      state.settings.model = els['model-name'].value.trim() || DEFAULT_MODEL;
+      await saveSettingsToDb();
+      populateSettingsInputs();
+      showToast('모델 설정을 저장했습니다.');
+      updateStorageStatus();
+    }
+
+    async function deleteApiKey() {
+      if (!confirm('저장된 API Key를 삭제할까요?')) return;
+      state.settings.apiKey = '';
+      await saveSettingsToDb();
+      populateSettingsInputs();
+      showToast('API Key를 삭제했습니다.');
+      updateStorageStatus();
+    }
+
+    function exportProblems() {
+      const payload = { version: 1, exportedAt: new Date().toISOString(), problems: state.problems };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'wrong-note-export-' + new Date().toISOString().slice(0, 10) + '.json';
+      anchor.click();
+      URL.revokeObjectURL(url);
+      showToast('문제 데이터를 JSON으로 내보냈습니다.');
+    }
+
+    async function importProblems(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const items = Array.isArray(parsed) ? parsed : parsed && Array.isArray(parsed.problems) ? parsed.problems : null;
+        if (!items) throw new Error('문제 배열을 찾지 못했습니다.');
+        for (let i = 0; i < items.length; i += 1) {
+          const normalized = normalizeProblem(items[i]);
+          await dbPut(STORE_PROBLEMS, normalized);
+        }
+        await refreshProblems();
+        renderAll();
+        showToast(items.length + '개의 문제를 불러왔습니다.');
+      } catch (error) {
+        console.error(error);
+        alert('JSON 불러오기에 실패했습니다. 올바른 JSON 파일인지 확인해 주세요.\n' + String(error.message || error));
+      } finally {
+        els['import-file'].value = '';
+      }
+    }
+
+    async function clearAllData() {
+      if (!confirm('문제 데이터와 설정을 모두 삭제할까요?')) return;
+      if (!confirm('정말로 전체 데이터를 삭제할까요? 이 작업은 되돌릴 수 없습니다.')) return;
+      await dbClear(STORE_PROBLEMS);
+      await dbClear(STORE_META);
+      state.settings = { apiKey: '', model: DEFAULT_MODEL };
+      state.problems = [];
+      state.solve.selectedProblemId = '';
+      state.solve.selectedAnswer = '';
+      state.solve.result = null;
+      resetEditor();
+      populateSettingsInputs();
+      renderAll();
+      showToast('전체 데이터를 삭제했습니다.');
+    }
+
+    function updateStorageStatus() {
+      const message = [
+        '저장된 문제: ' + state.problems.length + '개',
+        'API Key 저장 여부: ' + (state.settings.apiKey ? '저장됨' : '미저장'),
+        '모델: ' + escapeHtml(state.settings.model || DEFAULT_MODEL)
+      ];
+      if (els['storage-status']) els['storage-status'].innerHTML = message.join('<br />');
+    }
+
+    function uniqueValues(items) {
+      return Array.from(new Set(items)).sort(function(a, b) { return String(a).localeCompare(String(b), 'ko'); });
+    }
+
+    function setSelectOptions(select, values, allLabel, selectedValue) {
+      const options = ['<option value="all">' + escapeHtml(allLabel) + '</option>'].concat(values.map(function(value) {
+        return '<option value="' + escapeAttribute(value) + '"' + (value === selectedValue ? ' selected' : '') + '>' + escapeHtml(value) + '</option>';
+      }));
+      select.innerHTML = options.join('');
+      select.value = selectedValue || 'all';
+    }
+
+    function seededScore(text, seed) {
+      const input = String(text) + '::' + String(seed);
+      let hash = 0;
+      for (let i = 0; i < input.length; i += 1) {
+        hash = ((hash << 5) - hash) + input.charCodeAt(i);
+        hash |= 0;
+      }
+      return hash;
+    }
+
+    function clampNumber(value, min, max) {
+      const num = Number(value);
+      if (!Number.isFinite(num)) return '';
+      return Math.max(min, Math.min(max, Math.round(num)));
+    }
+
+    function formatQuestionHeading(problem, fallbackText) {
+      const prefix = problem && problem.questionNumber ? '[' + String(problem.questionNumber).trim() + '] ' : '';
+      const text = fallbackText || getProblemTitleText(problem) || '문제';
+      return prefix + text;
+    }
+
+    function getProblemTitleText(problem) {
+      if (!problem) return '';
+      return String(problem.question || problem.questionText || problem.passage || '').trim();
+    }
+
+    function getProblemSearchText(problem) {
+      if (!problem) return '';
+      return [
+        problem.passage,
+        problem.question,
+        problem.questionText,
+        Array.isArray(problem.choices) ? problem.choices.join('\n') : '',
+        problem.rawText
+      ].join('\n');
+    }
+
+    function renderProblemTextSections(problem, compact) {
+      const passage = String(problem && problem.passage || '').trim();
+      const question = String(problem && (problem.question || (!passage ? problem.questionText : '')) || '').trim();
+      const choices = problem && Array.isArray(problem.choices) ? problem.choices.filter(Boolean) : [];
+      const maxText = compact ? 220 : 1000;
+      const maxChoice = compact ? 90 : 1000;
+      const parts = [];
+      if (passage) parts.push('<p class="problem-section"><strong>지문</strong><br />' + escapeHtml(shorten(passage, maxText)) + '</p>');
+      if (question) parts.push('<p class="problem-section"><strong>문제</strong><br />' + escapeHtml(shorten(question, maxText)) + '</p>');
+      if (!passage && !question && problem && problem.questionText) parts.push('<p class="problem-section">' + escapeHtml(shorten(problem.questionText, maxText)) + '</p>');
+      if (choices.length) {
+        parts.push('<p class="problem-section"><strong>선택지</strong><br />' + choices.map(function(choice, index) {
+          return escapeHtml(String(index + 1) + '. ' + shorten(choice, maxChoice));
+        }).join('<br />') + '</p>');
+      }
+      return parts.join('');
+    }
+
+    function formatQuestionForSolve(problem) {
+      const parts = problem && problem.questionNumber ? ['[' + String(problem.questionNumber).trim() + ']'] : [];
+      const passage = String(problem && problem.passage || '').trim();
+      const question = String(problem && (problem.question || (!passage ? problem.questionText : '')) || '').trim();
+      if (passage) parts.push('지문\n' + passage);
+      if (question) parts.push('문제\n' + question);
+      if (!passage && !question && problem && problem.questionText) parts.push(problem.questionText);
+      return parts.filter(Boolean).join('\n\n');
+    }
+
+    function shorten(text, maxLength) {
+      const value = String(text || '');
+      return value.length > maxLength ? value.slice(0, maxLength) + '...' : value;
+    }
+
+    function formatDate(iso) {
+      const date = new Date(iso);
+      if (Number.isNaN(date.getTime())) return '날짜 없음';
+      return new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function escapeAttribute(value) {
+      return escapeHtml(value).replace(/`/g, '&#96;');
+    }
+
+    let toastTimer = null;
+    function showToast(message) {
+      if (!els['toast']) return;
+      els['toast'].textContent = message;
+      els['toast'].classList.add('show');
+      window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(function() {
+        els['toast'].classList.remove('show');
+      }, 2600);
+    }
+  </script>
+</body>
+</html>
