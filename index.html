@@ -178,6 +178,85 @@
       color: var(--muted);
       line-height: 1.65;
     }
+    .problem-card .problem-section {
+      white-space: pre-wrap;
+      color: var(--text);
+    }
+    .problem-card .problem-section strong {
+      color: var(--muted);
+    }
+    .mode-card {
+      margin-bottom: 18px;
+    }
+    .mode-selector {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .multi-upload-list, .multi-block-list {
+      display: grid;
+      gap: 10px;
+    }
+    .multi-upload-item, .multi-block-item {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 14px;
+      background: rgba(255,255,255,0.88);
+      display: grid;
+      gap: 10px;
+    }
+    .multi-upload-item {
+      text-align: left;
+      cursor: pointer;
+      transition: transform var(--transition), box-shadow var(--transition), border-color var(--transition);
+    }
+    .multi-upload-item:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 12px 24px rgba(15,23,42,0.06);
+    }
+    .multi-upload-item.active {
+      border-color: rgba(37,99,235,0.26);
+      box-shadow: 0 16px 28px rgba(37,99,235,0.12);
+      background: linear-gradient(180deg, rgba(37,99,235,0.08) 0%, rgba(255,255,255,0.96) 100%);
+    }
+    .multi-upload-title, .multi-block-title {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+    }
+    .multi-upload-item strong, .multi-block-item strong {
+      line-height: 1.5;
+    }
+    .multi-upload-item p, .multi-block-item p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .multi-role-select {
+      min-width: 150px;
+    }
+    .multi-compose-actions {
+      align-items: flex-start;
+    }
+    .multi-compose-panel {
+      gap: 16px;
+    }
+    .multi-compose-preview-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 0.95fr) minmax(320px, 0.9fr);
+      gap: 14px;
+      align-items: start;
+    }
+    .multi-compose-side {
+      display: grid;
+      gap: 14px;
+    }
+    .multi-compose-debug pre {
+      max-height: 220px;
+      overflow: auto;
+    }
     .image-placeholder, .empty-state { color: var(--muted); text-align: center; line-height: 1.7; padding: 28px 18px; }
     .status-box, .info-box, .warning-box, .error-box { border-radius: 16px; padding: 14px 16px; line-height: 1.6; border: 1px solid transparent; }
     .status-box, .info-box { background: rgba(37,99,235,0.08); border-color: rgba(37,99,235,0.12); color: #1849a9; }
@@ -292,6 +371,7 @@
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
     @media (max-width: 1080px) {
       .panel-grid.two-col, .panel-grid.solve-grid, .settings-grid { grid-template-columns: 1fr; }
+      .multi-compose-preview-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 720px) {
       body { padding: 14px; }
@@ -323,16 +403,29 @@
 
     <main>
       <section class="tab-panel active" id="tab-add">
+        <div class="card mode-card">
+          <div class="section-head">
+            <div>
+              <h2>Extraction Mode</h2>
+              <p class="helper">기존 단일 이미지 OCR 흐름과 여러 이미지를 합쳐 한 문제를 만드는 흐름을 분리해 사용할 수 있습니다.</p>
+            </div>
+          </div>
+          <div class="mode-selector" id="extraction-mode-row">
+            <button class="pill-button active" data-extraction-mode="single" type="button">Single Image</button>
+            <button class="pill-button" data-extraction-mode="multi-compose" type="button">Multi Image Composition</button>
+          </div>
+        </div>
+
         <div class="panel-grid two-col">
           <div class="card">
             <div class="section-head">
               <div>
                 <h2>문제 사진 업로드</h2>
-                <p class="helper">이미지를 선택하면 미리보기를 보여주고, Gemini OCR 구조화 요청에 바로 사용할 수 있습니다.</p>
+                <p class="helper">현재 선택한 추출 모드에 따라 단일 이미지 OCR 또는 여러 이미지 조합 OCR을 진행할 수 있습니다.</p>
               </div>
             </div>
 
-            <div class="upload-box">
+            <div class="upload-box" id="single-extraction-panel">
               <div class="field">
                 <label for="problem-image">문제 사진</label>
                 <input class="input" id="problem-image" type="file" accept="image/*" />
@@ -382,6 +475,73 @@
                 <pre id="response-debug-text">아직 응답이 없습니다.</pre>
               </details>
             </div>
+
+            <div class="upload-box multi-compose-panel hidden" id="multi-compose-panel">
+              <div class="field">
+                <label for="multi-problem-images">문제 사진 여러 장</label>
+                <input class="input" id="multi-problem-images" type="file" accept="image/*" multiple />
+                <div class="helper">여러 이미지에서 필요한 부분만 블록으로 잘라 읽기 순서대로 합친 뒤 하나의 문제로 OCR할 수 있습니다.</div>
+              </div>
+
+              <div class="toolbar multi-compose-actions">
+                <button class="action-button secondary" id="clear-multi-compose-btn" type="button">멀티 이미지 초기화</button>
+                <div class="helper" id="multi-compose-summary">아직 업로드한 이미지가 없습니다.</div>
+              </div>
+
+              <div class="multi-compose-preview-grid">
+                <div class="multi-compose-side">
+                  <div class="field">
+                    <label class="inline-label">업로드 이미지</label>
+                    <div class="multi-upload-list" id="multi-upload-list">
+                      <div class="empty-state">이미지를 추가하면 여기에서 활성 이미지를 선택할 수 있습니다.</div>
+                    </div>
+                  </div>
+
+                  <div class="field">
+                    <label class="inline-label">선택 블록 목록</label>
+                    <div class="multi-review-panel">
+                      <div class="section-head" style="margin-bottom: 0;">
+                        <div>
+                          <strong>조합 순서</strong>
+                          <div class="helper">위에서 아래 순서대로 합쳐집니다. 필요한 경우 역할을 지정하거나 순서를 조정하세요.</div>
+                        </div>
+                        <div class="badge-row" id="multi-compose-meta"></div>
+                      </div>
+                      <div class="multi-block-list" id="multi-block-list">
+                        <div class="empty-state">아직 추가된 블록이 없습니다.</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="field-grid">
+                  <div class="image-preview-wrap" id="multi-image-preview-wrap">
+                    <div class="image-placeholder" id="multi-image-placeholder">활성 이미지가 여기에 표시됩니다.</div>
+                    <img id="multi-image-preview" class="hidden" alt="멀티 이미지 미리보기" />
+                    <canvas id="multi-region-canvas"></canvas>
+                  </div>
+
+                  <div class="button-row">
+                    <button class="action-button secondary" id="start-multi-region-btn" type="button">블록 선택 시작</button>
+                    <button class="action-button secondary" id="confirm-multi-region-btn" type="button">선택 확정</button>
+                    <button class="action-button secondary" id="cancel-multi-region-btn" type="button">선택 취소</button>
+                    <button class="action-button secondary" id="clear-multi-region-btn" type="button">영역 초기화</button>
+                    <button class="action-button primary" id="add-multi-block-btn" type="button">블록 추가</button>
+                    <button class="action-button primary" id="compose-extract-btn" type="button">블록 조합 OCR 실행</button>
+                  </div>
+
+                  <div class="region-status" id="multi-region-status">멀티 이미지 조합 모드에서는 활성 이미지에서 블록을 선택해 전체 블록 목록에 추가할 수 있습니다.</div>
+
+                  <div id="multi-compose-feedback" class="info-box hidden"></div>
+                  <div id="multi-compose-error" class="error-box hidden"></div>
+
+                  <details class="debug-panel multi-compose-debug">
+                    <summary>조합 OCR 응답 원문 일부 보기</summary>
+                    <pre id="multi-compose-debug-text">아직 응답이 없습니다.</pre>
+                  </details>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="card">
@@ -418,8 +578,13 @@
               </div>
 
               <div class="field">
-                <label for="question-text">문제 본문</label>
-                <textarea id="question-text" placeholder="문제 본문을 입력하세요. 긴 지문도 줄바꿈을 유지해 저장할 수 있습니다."></textarea>
+                <label for="passage-text">지문</label>
+                <textarea id="passage-text" placeholder="지문이나 읽기 자료가 있으면 입력하세요. 없으면 비워둘 수 있습니다."></textarea>
+              </div>
+
+              <div class="field">
+                <label for="question-field">문제</label>
+                <textarea id="question-field" placeholder="실제 문제 문장이나 지시문을 입력하세요."></textarea>
               </div>
 
               <div class="field">
@@ -499,7 +664,7 @@
             </div>
 
             <div class="toolbar">
-              <input class="input" id="search-input" type="search" placeholder="문제 본문 검색" />
+              <input class="input" id="search-input" type="search" placeholder="지문/문제 검색" />
               <select id="subject-filter"></select>
               <select id="tag-filter"></select>
             </div>
@@ -715,6 +880,9 @@ Return exactly one JSON object with this schema:
 
 {
   "questionType": "multiple-choice | short-answer | unknown",
+  "questionNumber": "string",
+  "passage": "string",
+  "question": "string",
   "questionText": "string",
   "choices": ["string"],
   "answer": "string",
@@ -733,50 +901,69 @@ Field rules:
 - Use "short-answer" if it is clearly not multiple-choice.
 - Use "unknown" if uncertain.
 
-2. questionText
-- Extract the main question/passage/instruction text.
-- Remove duplicated OCR noise.
-- Keep important numbering like "123." or "Q12." if present.
-- If a passage and question both exist, include both in readable order.
+2. questionNumber
+- Extract a visible number such as "12", "12.", "Q12", or "No. 12" if clearly shown.
+- Otherwise return "".
 
-3. choices
+3. passage
+- Extract only the reading passage, stimulus, chart description, shared context, or source text.
+- If there is no passage/stimulus text, return "".
+- Do not include the actual question sentence or answer choices here.
+
+4. question
+- Extract only the actual question sentence, prompt, or instruction the student must answer.
+- If there is no explicit question sentence, do your best from visible instructions and set needsReview=true if ambiguous.
+- Do not merge passage and question unless separation is impossible.
+- Do not include answer choices here.
+
+5. questionText
+- Legacy combined field for display/storage compatibility.
+- Build it as: passage + two newline characters + question.
+- If passage is "", questionText should equal question.
+- If separation is impossible, include the best readable combined text and set needsReview=true.
+
+6. choices
 - Return an array of answer choices in order.
 - If choices are visible, separate them cleanly.
 - If there are no visible choices, return [].
 - Do not merge all options into one string unless unavoidable.
 
-4. answer
+7. answer
 - If the answer is explicitly visible in the image, extract it.
 - If the answer is not visible, return an empty string "".
 - Do NOT guess the answer unless it is explicitly shown.
 - If the answer is shown as a choice number or letter, preserve that clearly.
 
-5. explanation
+8. explanation
 - If an explanation is visible, extract it.
 - If not visible, return "".
 - Do not fabricate explanations.
 
-6. subject
+9. subject
 - Infer only if strongly evident from the image (e.g. English, Math, TOEIC Reading).
 - Otherwise return "".
 
-7. tags
+10. tags
 - Return a short array of useful tags only if strongly inferable.
 - Examples: ["grammar", "vocabulary", "part5", "reading"]
 - Otherwise return [].
 
-8. rawText
+11. rawText
 - Include the broad OCR result as plain text, even if messy.
 - This is for fallback/manual correction.
 
-9. confidence
+12. confidence
 - Integer from 0 to 100 representing your confidence in the extraction quality.
 
-10. needsReview
+13. needsReview
 - true if any important part is ambiguous, incomplete, low-confidence, or likely OCR-distorted.
 - false only if the extraction looks very reliable.
 
 Important extraction rules:
+- passage = only the passage/stimulus text.
+- question = only the actual question sentence or instruction.
+- choices = only the answer options.
+- Do not merge passage and question unless separation is impossible.
 - Do not hallucinate missing choices.
 - Do not invent the correct answer.
 - If text is cut off or blurry, preserve what is visible and set needsReview=true.
@@ -816,6 +1003,8 @@ Return exactly one JSON object with this schema:
 {
   "questionNumber": "string",
   "questionType": "multiple-choice | short-answer | unknown",
+  "passage": "string",
+  "question": "string",
   "questionText": "string",
   "choices": ["string"],
   "answer": "string",
@@ -838,46 +1027,62 @@ Field rules:
 - Use "short-answer" if it is clearly not multiple-choice.
 - Use "unknown" if uncertain.
 
-3. questionText
-- Extract the main question/passage/instruction text from the cropped region.
-- Remove duplicated OCR noise.
-- Keep important numbering that belongs in the visible content.
+3. passage
+- Extract only the reading passage, stimulus, chart description, shared context, or source text from the cropped region.
+- If there is no passage/stimulus text, return "".
+- Do not include the actual question sentence or answer choices here.
 
-4. choices
+4. question
+- Extract only the actual question sentence, prompt, or instruction the student must answer.
+- If there is no explicit question sentence, do your best from visible instructions and set needsReview=true if ambiguous.
+- Do not merge passage and question unless separation is impossible.
+- Do not include answer choices here.
+
+5. questionText
+- Legacy combined field for display/storage compatibility.
+- Build it as: passage + two newline characters + question.
+- If passage is "", questionText should equal question.
+- If separation is impossible, include the best readable combined text and set needsReview=true.
+
+6. choices
 - Return an array of answer choices in order if visible.
 - If there are no visible choices, return [].
 - Do not merge all options into one string unless unavoidable.
 
-5. answer
+7. answer
 - If the answer is explicitly visible in the cropped region, extract it.
 - If the answer is not visible, return "".
 - Do NOT guess the answer.
 
-6. explanation
+8. explanation
 - If an explanation is visible, extract it.
 - If not visible, return "".
 - Do not fabricate explanations.
 
-7. subject
+9. subject
 - Infer only if strongly evident from the cropped region.
 - Otherwise return "".
 
-8. tags
+10. tags
 - Return short useful tags only if strongly inferable.
 - Otherwise return [].
 
-9. rawText
+11. rawText
 - Include the broad OCR result as plain text, even if messy.
 
-10. confidence
+12. confidence
 - Integer from 0 to 100 representing confidence in the extraction quality.
 
-11. needsReview
+13. needsReview
 - true if any important part is ambiguous, incomplete, low-confidence, or likely OCR-distorted.
 - false only if the extraction looks very reliable.
 
 Important extraction rules:
 - Assume this crop is the intended target region for one question.
+- passage = only the passage/stimulus text.
+- question = only the actual question sentence or instruction.
+- choices = only the answer options.
+- Do not merge passage and question unless separation is impossible.
 - Do not hallucinate missing choices.
 - Do not invent the correct answer.
 - If the crop is incomplete or cut off, preserve what is visible and set needsReview=true.
@@ -917,6 +1122,8 @@ Return exactly one JSON object with this schema:
     {
       "questionType": "multiple-choice | short-answer | unknown",
       "questionNumber": "string",
+      "passage": "string",
+      "question": "string",
       "questionText": "string",
       "choices": ["string"],
       "answer": "string",
@@ -952,39 +1159,56 @@ Rules:
 - Use "short-answer" if it is clearly not multiple-choice.
 - Use "unknown" if uncertain.
 
-5. questionText
-- Extract the main text for that individual question only.
+5. passage
+- Extract only the passage/stimulus text for that individual question.
+- If there is no passage/stimulus text, return "".
+- Do not include the actual question sentence or answer choices here.
+
+6. question
+- Extract only the actual question sentence, prompt, or instruction the student must answer.
+- If there is no explicit question sentence, do your best from visible instructions and set needsReview=true if ambiguous.
+- Do not merge passage and question unless separation is impossible.
+- Do not include answer choices here.
+
+7. questionText
+- Legacy combined field for display/storage compatibility.
+- Build it as: passage + two newline characters + question.
+- If passage is "", questionText should equal question.
 - Do not merge neighboring questions together unless separation is impossible.
 
-6. choices
+8. choices
 - Return an array of answer choices in order if visible for that question.
 - If there are no visible choices, return [].
 
-7. answer
+9. answer
 - If the answer is explicitly visible for that question, extract it.
 - If not visible, return "".
 - Do NOT guess the answer.
 
-8. explanation
+10. explanation
 - If an explanation is visible for that question, extract it.
 - If not visible, return "".
 - Do not fabricate explanations.
 
-9. subject and tags
+11. subject and tags
 - Infer only if strongly evident from the page or the individual question.
 - Otherwise return "" for subject and [] for tags.
 
-10. rawText
+12. rawText
 - Include the broad OCR result for that individual question region as plain text, even if messy.
 
-11. confidence
+13. confidence
 - Integer from 0 to 100 for that individual question.
 
-12. needsReview
+14. needsReview
 - true if the question is ambiguous, incomplete, low-confidence, or likely OCR-distorted.
 - false only if the question looks very reliable.
 
 Important extraction rules:
+- passage = only the passage/stimulus text.
+- question = only the actual question sentence or instruction.
+- choices = only the answer options.
+- Do not merge passage and question unless separation is impossible.
 - Separate neighboring questions cleanly when possible.
 - Do not hallucinate missing choices.
 - Do not invent answers.
@@ -1003,6 +1227,91 @@ Before outputting, verify:
 
 Return ONLY the JSON object.`;
 
+    const MULTI_COMPOSE_OCR_PROMPT = String.raw`You are an OCR and exam-question structuring engine.
+
+The input image you receive is a vertically concatenated image composed from multiple user-selected image regions.
+
+These regions may come from different photos, but they all belong to one single exam problem.
+
+The regions have already been arranged in the correct reading order from top to bottom.
+
+The combined image may contain:
+
+* a reading passage
+* a question stem
+* answer choices
+* answer explanation
+* answer markings
+* notes
+
+Your task is to read the entire combined image as ONE unified exam problem and return ONLY valid JSON.
+
+Do not include markdown.
+Do not include explanations.
+Do not include commentary.
+Do not wrap output in code fences.
+Return ONLY the JSON object.
+
+JSON schema:
+
+{
+"questionType": "multiple-choice | short-answer | unknown",
+"questionNumber": "string",
+"passage": "string",
+"question": "string",
+"questionText": "string",
+"choices": ["string"],
+"answer": "string",
+"explanation": "string",
+"subject": "string",
+"tags": ["string"],
+"rawText": "string",
+"confidence": 0,
+"needsReview": true
+}
+
+Rules:
+
+Treat all visible content as belonging to one single question.
+
+The order of content in the image represents the intended reading order.
+
+passage must contain only the passage/stimulus text. If no passage exists, return "".
+
+question must contain only the actual question sentence or instruction. If there is no explicit question sentence, do your best and set needsReview=true if ambiguous.
+
+questionText is the legacy combined field: passage + two newline characters + question, or just question when passage is "".
+
+choices must contain only answer options. Return [] if no answer choices are visible.
+
+Do not merge passage and question unless separation is impossible.
+
+Use multiple-choice only if clear answer options exist.
+
+Extract answer only if explicitly visible.
+
+Extract explanation only if explicitly visible.
+
+Do not hallucinate missing information.
+
+If any part is unclear, preserve visible content and set needsReview=true.
+
+rawText should contain broad OCR text of the visible content.
+
+confidence should be an integer between 0 and 100 representing extraction quality.
+
+tags should only be included if strongly inferable.
+
+subject should only be included if strongly inferable.
+
+Ensure output is valid JSON.
+
+Ensure all keys exist.
+
+Ensure choices and tags are arrays.
+
+Return ONLY the JSON object.`;
+
     const DB_NAME = 'wrong-note-app-db';
     const DB_VERSION = 1;
     const STORE_PROBLEMS = 'problems';
@@ -1013,19 +1322,12 @@ Return ONLY the JSON object.`;
     const state = {
       db: null,
       currentTab: 'add',
+      addMode: 'single',
       problems: [],
       settings: { apiKey: '', model: DEFAULT_MODEL },
       upload: { fileName: '', mimeType: '', dataUrl: '', base64: '' },
-      region: {
-        selecting: false,
-        draftRect: null,
-        confirmedRect: null,
-        pointerStart: null,
-        naturalWidth: 0,
-        naturalHeight: 0,
-        displayWidth: 0,
-        displayHeight: 0
-      },
+      region: createEmptyRegionSelection(),
+      multiCompose: createEmptyMultiComposeState(),
       multi: {
         pageType: '',
         items: [],
@@ -1079,12 +1381,18 @@ Return ONLY the JSON object.`;
 
     function cacheElements() {
       const ids = [
+        'extraction-mode-row', 'single-extraction-panel', 'multi-compose-panel',
         'stats-strip', 'tabs', 'problem-image', 'image-placeholder', 'image-preview', 'region-canvas', 'region-status',
         'extract-btn', 'start-region-btn', 'confirm-region-btn', 'cancel-region-btn', 'clear-region-btn', 'extract-region-btn', 'extract-multi-btn',
         'reset-editor-btn', 'extract-feedback', 'extract-error', 'response-debug-text',
+        'multi-problem-images', 'clear-multi-compose-btn', 'multi-compose-summary', 'multi-upload-list',
+        'multi-image-preview-wrap', 'multi-image-placeholder', 'multi-image-preview', 'multi-region-canvas', 'multi-region-status',
+        'start-multi-region-btn', 'confirm-multi-region-btn', 'cancel-multi-region-btn', 'clear-multi-region-btn',
+        'add-multi-block-btn', 'compose-extract-btn', 'multi-compose-meta', 'multi-block-list',
+        'multi-compose-feedback', 'multi-compose-error', 'multi-compose-debug-text',
         'multi-review-panel', 'multi-review-summary', 'multi-review-meta', 'multi-review-list', 'save-selected-multi-btn', 'save-all-multi-btn', 'clear-multi-btn',
         'editor-heading', 'editor-meta-badges', 'problem-form', 'question-number', 'question-type', 'subject', 'tags',
-        'question-text', 'choices-editor', 'add-choice-btn', 'answer', 'source-image-name', 'explanation',
+        'passage-text', 'question-field', 'choices-editor', 'add-choice-btn', 'answer', 'source-image-name', 'explanation',
         'raw-text', 'editor-status', 'editor-confidence', 'editor-starred', 'editor-needs-review',
         'duplicate-problem-btn', 'list-scope-row', 'search-input', 'subject-filter', 'tag-filter',
         'shuffle-btn', 'prioritize-wrong', 'toggle-select-all-btn', 'bulk-delete-btn', 'selected-count-text',
@@ -1107,6 +1415,11 @@ Return ONLY the JSON object.`;
       });
 
       els['problem-image'].addEventListener('change', handleImageSelection);
+      els['extraction-mode-row'].addEventListener('click', function(event) {
+        const button = event.target.closest('[data-extraction-mode]');
+        if (!button) return;
+        setExtractionMode(button.dataset.extractionMode);
+      });
       els['extract-btn'].addEventListener('click', handleExtractClick);
       els['start-region-btn'].addEventListener('click', startRegionSelection);
       els['confirm-region-btn'].addEventListener('click', confirmRegionSelection);
@@ -1114,6 +1427,17 @@ Return ONLY the JSON object.`;
       els['clear-region-btn'].addEventListener('click', clearRegionSelection);
       els['extract-region-btn'].addEventListener('click', handleRegionExtractClick);
       els['extract-multi-btn'].addEventListener('click', handleMultiExtractClick);
+      els['multi-problem-images'].addEventListener('change', handleMultiImageSelection);
+      els['clear-multi-compose-btn'].addEventListener('click', function() { clearMultiComposeState(false); });
+      els['start-multi-region-btn'].addEventListener('click', startMultiRegionSelection);
+      els['confirm-multi-region-btn'].addEventListener('click', confirmMultiRegionSelection);
+      els['cancel-multi-region-btn'].addEventListener('click', cancelMultiRegionSelection);
+      els['clear-multi-region-btn'].addEventListener('click', clearMultiRegionSelection);
+      els['add-multi-block-btn'].addEventListener('click', addMultiBlockFromSelection);
+      els['compose-extract-btn'].addEventListener('click', handleMultiComposeExtractClick);
+      els['multi-upload-list'].addEventListener('click', handleMultiUploadClick);
+      els['multi-block-list'].addEventListener('click', handleMultiBlockAction);
+      els['multi-block-list'].addEventListener('change', handleMultiBlockRoleChange);
       els['reset-editor-btn'].addEventListener('click', resetEditor);
       els['add-choice-btn'].addEventListener('click', addChoiceInput);
       els['duplicate-problem-btn'].addEventListener('click', duplicateEditorProblem);
@@ -1122,6 +1446,7 @@ Return ONLY the JSON object.`;
       els['choices-editor'].addEventListener('click', handleChoiceRemove);
       bindEditorFieldSync();
       bindRegionCanvasEvents();
+      bindMultiRegionCanvasEvents();
 
       els['list-scope-row'].addEventListener('click', function(event) {
         const button = event.target.closest('[data-scope]');
@@ -1239,7 +1564,14 @@ Return ONLY the JSON object.`;
         'question-type': function(value) { state.editor.questionType = value; },
         'subject': function(value) { state.editor.subject = value; },
         'tags': function(value) { state.editor.tags = parseTags(value); },
-        'question-text': function(value) { state.editor.questionText = value; },
+        'passage-text': function(value) {
+          state.editor.passage = value;
+          state.editor.questionText = composeQuestionText(state.editor.passage, state.editor.question);
+        },
+        'question-field': function(value) {
+          state.editor.question = value;
+          state.editor.questionText = composeQuestionText(state.editor.passage, state.editor.question);
+        },
         'answer': function(value) { state.editor.answer = value; },
         'source-image-name': function(value) { state.editor.sourceImageName = value; },
         'explanation': function(value) { state.editor.explanation = value; },
@@ -1276,6 +1608,8 @@ Return ONLY the JSON object.`;
         imageData: '',
         questionNumber: '',
         questionType: 'multiple-choice',
+        passage: '',
+        question: '',
         questionText: '',
         choices: ['', '', '', ''],
         answer: '',
@@ -1295,6 +1629,32 @@ Return ONLY the JSON object.`;
           lastUserAnswer: null,
           lastResult: null
         }
+      };
+    }
+
+    function createEmptyRegionSelection() {
+      return {
+        selecting: false,
+        draftRect: null,
+        confirmedRect: null,
+        pointerStart: null,
+        naturalWidth: 0,
+        naturalHeight: 0,
+        displayWidth: 0,
+        displayHeight: 0
+      };
+    }
+
+    function createEmptyMultiComposeState() {
+      return {
+        uploads: [],
+        activeImageId: '',
+        selectedBlocks: [],
+        region: createEmptyRegionSelection(),
+        info: '',
+        infoKind: 'info',
+        error: '',
+        rawResponse: ''
       };
     }
 
@@ -1397,7 +1757,12 @@ Return ONLY the JSON object.`;
       merged.imageData = String(merged.imageData || '');
       merged.questionNumber = String(merged.questionNumber || '');
       merged.questionType = normalizeQuestionType(merged.questionType);
+      merged.passage = String(merged.passage || '');
+      merged.question = String(merged.question || '');
       merged.questionText = String(merged.questionText || '');
+      if (!merged.passage && !merged.question && merged.questionText) merged.question = merged.questionText;
+      const composedQuestionText = composeQuestionText(merged.passage, merged.question);
+      if (composedQuestionText) merged.questionText = composedQuestionText;
       merged.choices = Array.isArray(merged.choices) ? merged.choices.map(function(item) { return String(item || ''); }) : [];
       if (!merged.choices.length) merged.choices = ['', '', '', ''];
       merged.answer = String(merged.answer || '');
@@ -1418,6 +1783,13 @@ Return ONLY the JSON object.`;
       return 'unknown';
     }
 
+    function composeQuestionText(passage, question) {
+      const safePassage = String(passage || '').trim();
+      const safeQuestion = String(question || '').trim();
+      if (safePassage && safeQuestion) return safePassage + '\n\n' + safeQuestion;
+      return safePassage || safeQuestion;
+    }
+
     function generateId() {
       if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
       return 'problem-' + Date.now() + '-' + Math.random().toString(36).slice(2, 9);
@@ -1434,7 +1806,12 @@ Return ONLY the JSON object.`;
       if (tabName === 'list') renderList();
       else if (tabName === 'solve') renderSolve();
       else if (tabName === 'settings') populateSettingsInputs();
-      else if (tabName === 'add') renderEditorMeta();
+      else if (tabName === 'add') {
+        renderEditorMeta();
+        renderExtractionModeUi();
+        renderMultiComposeUi();
+        updatePreview();
+      }
     }
 
     function renderAll() {
@@ -1443,8 +1820,26 @@ Return ONLY the JSON object.`;
       renderSolve();
       renderEditorMeta();
       renderMultiReview();
+      renderExtractionModeUi();
+      renderMultiComposeUi();
       updatePreview();
       updateStorageStatus();
+    }
+
+    function setExtractionMode(mode) {
+      const nextMode = mode === 'multi-compose' ? 'multi-compose' : 'single';
+      state.addMode = nextMode;
+      renderExtractionModeUi();
+      renderMultiComposeUi();
+      updatePreview();
+    }
+
+    function renderExtractionModeUi() {
+      document.querySelectorAll('#extraction-mode-row [data-extraction-mode]').forEach(function(button) {
+        button.classList.toggle('active', button.dataset.extractionMode === state.addMode);
+      });
+      els['single-extraction-panel'].classList.toggle('hidden', state.addMode !== 'single');
+      els['multi-compose-panel'].classList.toggle('hidden', state.addMode !== 'multi-compose');
     }
 
     function renderStats() {
@@ -1511,12 +1906,39 @@ Return ONLY the JSON object.`;
       renderRegionUi();
     }
 
+    function updateMultiComposePreview() {
+      const activeUpload = getActiveMultiUpload();
+      const hasImage = Boolean(activeUpload && activeUpload.dataUrl);
+      els['multi-image-preview'].classList.toggle('hidden', !hasImage);
+      els['multi-image-placeholder'].classList.toggle('hidden', hasImage);
+      if (hasImage) {
+        if (els['multi-image-preview'].src !== activeUpload.dataUrl) {
+          els['multi-image-preview'].src = activeUpload.dataUrl;
+        } else {
+          window.requestAnimationFrame(syncMultiRegionCanvasToImage);
+        }
+      } else {
+        els['multi-image-preview'].removeAttribute('src');
+        state.multiCompose.region = createEmptyRegionSelection();
+        drawMultiRegionCanvas();
+      }
+    }
+
     function bindRegionCanvasEvents() {
       const canvas = els['region-canvas'];
       canvas.addEventListener('pointerdown', handleRegionPointerDown);
       canvas.addEventListener('pointermove', handleRegionPointerMove);
       canvas.addEventListener('pointerup', handleRegionPointerUp);
       canvas.addEventListener('pointerleave', handleRegionPointerUp);
+    }
+
+    function bindMultiRegionCanvasEvents() {
+      const canvas = els['multi-region-canvas'];
+      canvas.addEventListener('pointerdown', handleMultiRegionPointerDown);
+      canvas.addEventListener('pointermove', handleMultiRegionPointerMove);
+      canvas.addEventListener('pointerup', handleMultiRegionPointerUp);
+      canvas.addEventListener('pointerleave', handleMultiRegionPointerUp);
+      els['multi-image-preview'].addEventListener('load', syncMultiRegionCanvasToImage);
     }
 
     function startRegionSelection() {
@@ -1565,16 +1987,7 @@ Return ONLY the JSON object.`;
     }
 
     function resetRegionState() {
-      state.region = {
-        selecting: false,
-        draftRect: null,
-        confirmedRect: null,
-        pointerStart: null,
-        naturalWidth: 0,
-        naturalHeight: 0,
-        displayWidth: 0,
-        displayHeight: 0
-      };
+      state.region = createEmptyRegionSelection();
       drawRegionCanvas();
       renderRegionUi();
     }
@@ -1684,6 +2097,473 @@ Return ONLY the JSON object.`;
 
     function clampCoordinate(value, min, max) {
       return Math.max(min, Math.min(max, value));
+    }
+
+    async function handleMultiImageSelection(event) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+      try {
+        const loaded = await Promise.all(files.map(async function(file) {
+          const image = await readFileAsDataUrl(file);
+          return {
+            id: 'upload-' + generateId(),
+            fileName: file.name,
+            mimeType: file.type || 'image/jpeg',
+            dataUrl: image.dataUrl,
+            base64: image.base64
+          };
+        }));
+        state.multiCompose.uploads = state.multiCompose.uploads.concat(loaded);
+        if (!state.multiCompose.activeImageId && loaded[0]) state.multiCompose.activeImageId = loaded[0].id;
+        setMultiComposeMessage(loaded.length + '개의 이미지를 멀티 조합 목록에 추가했습니다.', 'info');
+        clearMultiComposeError();
+        renderMultiComposeUi();
+      } catch (error) {
+        console.error(error);
+        setMultiComposeError('멀티 이미지 불러오기에 실패했습니다. ' + String(error.message || error));
+      } finally {
+        event.target.value = '';
+      }
+    }
+
+    function getActiveMultiUpload() {
+      return state.multiCompose.uploads.find(function(upload) {
+        return upload.id === state.multiCompose.activeImageId;
+      }) || null;
+    }
+
+    function clearMultiComposeState(silent) {
+      state.multiCompose = createEmptyMultiComposeState();
+      els['multi-problem-images'].value = '';
+      renderMultiComposeUi();
+      if (!silent) showToast('멀티 이미지 조합 상태를 초기화했습니다.');
+    }
+
+    function setActiveMultiUpload(imageId) {
+      if (state.multiCompose.activeImageId === imageId) return;
+      state.multiCompose.activeImageId = imageId;
+      state.multiCompose.region = createEmptyRegionSelection();
+      renderMultiComposeUi();
+    }
+
+    function syncMultiRegionCanvasToImage() {
+      const image = els['multi-image-preview'];
+      const canvas = els['multi-region-canvas'];
+      if (!image || image.classList.contains('hidden') || !image.naturalWidth || !image.naturalHeight) {
+        canvas.width = 0;
+        canvas.height = 0;
+        return;
+      }
+      const rect = image.getBoundingClientRect();
+      const displayWidth = Math.round(rect.width);
+      const displayHeight = Math.round(rect.height);
+      if (!displayWidth || !displayHeight) return;
+      canvas.width = displayWidth;
+      canvas.height = displayHeight;
+      state.multiCompose.region.displayWidth = displayWidth;
+      state.multiCompose.region.displayHeight = displayHeight;
+      state.multiCompose.region.naturalWidth = image.naturalWidth;
+      state.multiCompose.region.naturalHeight = image.naturalHeight;
+      drawMultiRegionCanvas();
+    }
+
+    function drawMultiRegionCanvas() {
+      const canvas = els['multi-region-canvas'];
+      const ctx = canvas.getContext('2d');
+      if (!ctx || !canvas.width || !canvas.height) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const rect = state.multiCompose.region.confirmedRect || state.multiCompose.region.draftRect;
+      if (!rect) return;
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.clearRect(rect.x, rect.y, rect.width, rect.height);
+      ctx.strokeStyle = state.multiCompose.region.confirmedRect ? '#0f9f6e' : '#2563eb';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
+      ctx.fillStyle = state.multiCompose.region.confirmedRect ? 'rgba(15, 159, 110, 0.14)' : 'rgba(37, 99, 235, 0.14)';
+      ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+      ctx.restore();
+    }
+
+    function renderMultiComposeUi() {
+      const uploads = state.multiCompose.uploads;
+      if (uploads.length && !getActiveMultiUpload()) state.multiCompose.activeImageId = uploads[0].id;
+      const activeUpload = getActiveMultiUpload();
+      const blocks = getOrderedMultiBlocks();
+      const hasImage = Boolean(activeUpload);
+      const hasDraft = Boolean(state.multiCompose.region.draftRect);
+      const hasConfirmed = Boolean(state.multiCompose.region.confirmedRect);
+
+      els['multi-compose-summary'].textContent = uploads.length
+        ? uploads.length + '개의 이미지 중 ' + (activeUpload ? '"' + activeUpload.fileName + '"' : '활성 이미지 없음') + '이(가) 선택되었습니다.'
+        : '아직 업로드한 이미지가 없습니다.';
+
+      els['multi-upload-list'].innerHTML = uploads.length
+        ? uploads.map(function(upload) {
+            const isActive = upload.id === state.multiCompose.activeImageId;
+            const blockCount = state.multiCompose.selectedBlocks.filter(function(block) { return block.imageId === upload.id; }).length;
+            return [
+              '<button class="multi-upload-item' + (isActive ? ' active' : '') + '" type="button" data-multi-image-id="' + escapeAttribute(upload.id) + '">',
+              '<div class="multi-upload-title"><strong>' + escapeHtml(upload.fileName) + '</strong><span class="badge ghost">' + (isActive ? '활성' : '대기') + '</span></div>',
+              '<p>선택 블록 ' + blockCount + '개</p>',
+              '</button>'
+            ].join('');
+          }).join('')
+        : '<div class="empty-state">이미지를 추가하면 여기에서 활성 이미지를 선택할 수 있습니다.</div>';
+
+      els['multi-compose-meta'].innerHTML = [
+        '<span class="badge ghost">이미지 ' + uploads.length + '</span>',
+        '<span class="badge ghost">블록 ' + blocks.length + '</span>'
+      ].join('');
+
+      updateMultiComposePreview();
+      els['multi-image-preview-wrap'].classList.toggle('region-mode', hasImage && (state.multiCompose.region.selecting || hasDraft || hasConfirmed));
+      els['start-multi-region-btn'].disabled = !hasImage || state.extraction.loading;
+      els['confirm-multi-region-btn'].disabled = !hasDraft || state.extraction.loading;
+      els['cancel-multi-region-btn'].disabled = !state.multiCompose.region.selecting || state.extraction.loading;
+      els['clear-multi-region-btn'].disabled = !hasDraft && !hasConfirmed;
+      els['add-multi-block-btn'].disabled = !hasConfirmed || state.extraction.loading;
+      els['compose-extract-btn'].disabled = !blocks.length || state.extraction.loading;
+      els['compose-extract-btn'].textContent = state.extraction.loading ? '블록 조합 OCR 추출 중...' : '블록 조합 OCR 실행';
+
+      if (!hasImage) {
+        els['multi-region-status'].textContent = '멀티 이미지 조합 모드에서는 활성 이미지에서 블록을 선택해 전체 블록 목록에 추가할 수 있습니다.';
+      } else if (hasConfirmed) {
+        els['multi-region-status'].textContent = '선택 블록이 확정되었습니다. 블록 추가를 눌러 전역 블록 목록에 넣을 수 있습니다.';
+      } else if (state.multiCompose.region.selecting) {
+        els['multi-region-status'].textContent = '활성 이미지에서 필요한 부분을 드래그해 선택한 뒤 선택 확정을 눌러 주세요.';
+      } else {
+        els['multi-region-status'].textContent = '활성 이미지를 선택한 뒤 블록 선택 시작으로 필요한 조각을 하나씩 모을 수 있습니다.';
+      }
+
+      els['multi-block-list'].innerHTML = blocks.length
+        ? blocks.map(function(block, index) {
+            return [
+              '<div class="multi-block-item">',
+              '<div class="multi-block-title">',
+              '<strong>블록 ' + (index + 1) + '</strong>',
+              '<span class="chip">' + escapeHtml(block.sourceImageName || '이름 없음') + '</span>',
+              '</div>',
+              '<div class="toolbar">',
+              '<select class="multi-role-select" data-block-role="' + escapeAttribute(block.id) + '">',
+              buildMultiBlockRoleOptions(block.role),
+              '</select>',
+              '<button class="action-button secondary" type="button" data-block-action="move-up" data-block-id="' + escapeAttribute(block.id) + '">위로</button>',
+              '<button class="action-button secondary" type="button" data-block-action="move-down" data-block-id="' + escapeAttribute(block.id) + '">아래로</button>',
+              '<button class="action-button danger" type="button" data-block-action="remove" data-block-id="' + escapeAttribute(block.id) + '">제거</button>',
+              '</div>',
+              '<p>원본 좌표: (' + block.x + ', ' + block.y + ') / 크기: ' + block.width + ' x ' + block.height + '</p>',
+              '</div>'
+            ].join('');
+          }).join('')
+        : '<div class="empty-state">아직 추가된 블록이 없습니다.</div>';
+
+      renderMultiComposeFeedback();
+    }
+
+    function buildMultiBlockRoleOptions(selectedRole) {
+      const roles = [
+        { value: '', label: '역할 미지정' },
+        { value: 'passage', label: 'passage' },
+        { value: 'question', label: 'question' },
+        { value: 'choices', label: 'choices' },
+        { value: 'answer', label: 'answer' },
+        { value: 'explanation', label: 'explanation' }
+      ];
+      return roles.map(function(role) {
+        return '<option value="' + role.value + '"' + (role.value === selectedRole ? ' selected' : '') + '>' + role.label + '</option>';
+      }).join('');
+    }
+
+    function renderMultiComposeFeedback() {
+      els['multi-compose-feedback'].textContent = state.multiCompose.info || '';
+      els['multi-compose-feedback'].classList.toggle('hidden', !state.multiCompose.info);
+      els['multi-compose-feedback'].classList.remove('info-box', 'warning-box');
+      els['multi-compose-feedback'].classList.add(state.multiCompose.infoKind === 'warning' ? 'warning-box' : 'info-box');
+      els['multi-compose-error'].textContent = state.multiCompose.error || '';
+      els['multi-compose-error'].classList.toggle('hidden', !state.multiCompose.error);
+      els['multi-compose-debug-text'].textContent = state.multiCompose.rawResponse ? state.multiCompose.rawResponse.slice(0, 4000) : '아직 응답이 없습니다.';
+    }
+
+    function setMultiComposeMessage(message, kind) {
+      state.multiCompose.info = message;
+      state.multiCompose.infoKind = kind || 'info';
+      renderMultiComposeFeedback();
+    }
+
+    function clearMultiComposeError() {
+      state.multiCompose.error = '';
+      renderMultiComposeFeedback();
+    }
+
+    function setMultiComposeError(message) {
+      state.multiCompose.error = message;
+      renderMultiComposeFeedback();
+    }
+
+    function handleMultiUploadClick(event) {
+      const button = event.target.closest('[data-multi-image-id]');
+      if (!button) return;
+      setActiveMultiUpload(button.dataset.multiImageId);
+    }
+
+    function startMultiRegionSelection() {
+      if (!getActiveMultiUpload()) {
+        setMultiComposeError('먼저 멀티 조합에 사용할 이미지를 업로드하고 활성 이미지를 선택해 주세요.');
+        return;
+      }
+      state.multiCompose.region.selecting = true;
+      state.multiCompose.region.draftRect = null;
+      state.multiCompose.region.confirmedRect = null;
+      state.multiCompose.region.pointerStart = null;
+      syncMultiRegionCanvasToImage();
+      renderMultiComposeUi();
+      setMultiComposeMessage('활성 이미지에서 필요한 블록을 드래그해 선택한 뒤 선택 확정을 눌러 주세요.', 'info');
+    }
+
+    function confirmMultiRegionSelection() {
+      if (!state.multiCompose.region.draftRect) {
+        showToast('먼저 활성 이미지 위에서 영역을 드래그해 주세요.');
+        return;
+      }
+      state.multiCompose.region.confirmedRect = Object.assign({}, state.multiCompose.region.draftRect);
+      state.multiCompose.region.selecting = false;
+      drawMultiRegionCanvas();
+      renderMultiComposeUi();
+      setMultiComposeMessage('선택 블록을 확정했습니다. 블록 추가를 눌러 목록에 넣어 주세요.', 'info');
+    }
+
+    function cancelMultiRegionSelection() {
+      state.multiCompose.region.selecting = false;
+      state.multiCompose.region.draftRect = null;
+      state.multiCompose.region.pointerStart = null;
+      drawMultiRegionCanvas();
+      renderMultiComposeUi();
+      setMultiComposeMessage('멀티 블록 선택을 취소했습니다.', 'info');
+    }
+
+    function clearMultiRegionSelection() {
+      state.multiCompose.region.draftRect = null;
+      state.multiCompose.region.confirmedRect = null;
+      state.multiCompose.region.pointerStart = null;
+      state.multiCompose.region.selecting = false;
+      drawMultiRegionCanvas();
+      renderMultiComposeUi();
+      setMultiComposeMessage('멀티 블록 선택 영역을 초기화했습니다.', 'info');
+    }
+
+    function handleMultiRegionPointerDown(event) {
+      if (!state.multiCompose.region.selecting) return;
+      const point = getMultiCanvasPoint(event);
+      state.multiCompose.region.pointerStart = point;
+      state.multiCompose.region.draftRect = { x: point.x, y: point.y, width: 0, height: 0 };
+      drawMultiRegionCanvas();
+    }
+
+    function handleMultiRegionPointerMove(event) {
+      if (!state.multiCompose.region.selecting || !state.multiCompose.region.pointerStart) return;
+      const point = getMultiCanvasPoint(event);
+      state.multiCompose.region.draftRect = normalizeRect(state.multiCompose.region.pointerStart, point, els['multi-region-canvas'].width, els['multi-region-canvas'].height);
+      drawMultiRegionCanvas();
+    }
+
+    function handleMultiRegionPointerUp(event) {
+      if (!state.multiCompose.region.selecting || !state.multiCompose.region.pointerStart) return;
+      const point = getMultiCanvasPoint(event);
+      state.multiCompose.region.draftRect = normalizeRect(state.multiCompose.region.pointerStart, point, els['multi-region-canvas'].width, els['multi-region-canvas'].height);
+      state.multiCompose.region.pointerStart = null;
+      drawMultiRegionCanvas();
+    }
+
+    function getMultiCanvasPoint(event) {
+      const rect = els['multi-region-canvas'].getBoundingClientRect();
+      return {
+        x: clampCoordinate(event.clientX - rect.left, 0, rect.width),
+        y: clampCoordinate(event.clientY - rect.top, 0, rect.height)
+      };
+    }
+
+    function addMultiBlockFromSelection() {
+      const activeUpload = getActiveMultiUpload();
+      const rect = state.multiCompose.region.confirmedRect;
+      if (!activeUpload || !rect) {
+        setMultiComposeError('먼저 활성 이미지에서 블록 영역을 확정해 주세요.');
+        return;
+      }
+      const scaleX = state.multiCompose.region.naturalWidth / state.multiCompose.region.displayWidth;
+      const scaleY = state.multiCompose.region.naturalHeight / state.multiCompose.region.displayHeight;
+      state.multiCompose.selectedBlocks.push({
+        id: 'block-' + generateId(),
+        imageId: activeUpload.id,
+        sourceImageName: activeUpload.fileName,
+        order: state.multiCompose.selectedBlocks.length,
+        role: '',
+        x: Math.max(0, Math.round(rect.x * scaleX)),
+        y: Math.max(0, Math.round(rect.y * scaleY)),
+        width: Math.max(1, Math.round(rect.width * scaleX)),
+        height: Math.max(1, Math.round(rect.height * scaleY))
+      });
+      renumberMultiBlocks();
+      state.multiCompose.region = createEmptyRegionSelection();
+      renderMultiComposeUi();
+      setMultiComposeMessage('선택 블록을 조합 목록에 추가했습니다.', 'info');
+      showToast('멀티 조합 블록을 추가했습니다.');
+    }
+
+    function getOrderedMultiBlocks() {
+      return state.multiCompose.selectedBlocks.slice().sort(function(a, b) { return a.order - b.order; });
+    }
+
+    function renumberMultiBlocks() {
+      state.multiCompose.selectedBlocks = getOrderedMultiBlocks().map(function(block, index) {
+        block.order = index;
+        return block;
+      });
+    }
+
+    function handleMultiBlockAction(event) {
+      const button = event.target.closest('[data-block-action]');
+      if (!button) return;
+      const blockId = button.dataset.blockId;
+      if (!blockId) return;
+      if (button.dataset.blockAction === 'remove') {
+        state.multiCompose.selectedBlocks = state.multiCompose.selectedBlocks.filter(function(block) {
+          return block.id !== blockId;
+        });
+      } else {
+        const blocks = getOrderedMultiBlocks();
+        const index = blocks.findIndex(function(block) { return block.id === blockId; });
+        if (index === -1) return;
+        const targetIndex = button.dataset.blockAction === 'move-up' ? index - 1 : index + 1;
+        if (targetIndex < 0 || targetIndex >= blocks.length) return;
+        const temp = blocks[index];
+        blocks[index] = blocks[targetIndex];
+        blocks[targetIndex] = temp;
+        state.multiCompose.selectedBlocks = blocks;
+      }
+      renumberMultiBlocks();
+      renderMultiComposeUi();
+    }
+
+    function handleMultiBlockRoleChange(event) {
+      const select = event.target.closest('[data-block-role]');
+      if (!select) return;
+      const block = state.multiCompose.selectedBlocks.find(function(item) {
+        return item.id === select.dataset.blockRole;
+      });
+      if (!block) return;
+      block.role = select.value;
+    }
+
+    async function handleMultiComposeExtractClick() {
+      if (!state.multiCompose.selectedBlocks.length) {
+        setMultiComposeError('먼저 하나 이상의 블록을 추가해 주세요.');
+        return;
+      }
+      if (state.extraction.loading) return;
+      if (!state.settings.apiKey) {
+        setMultiComposeError('먼저 설정 탭에서 Gemini API Key를 저장해 주세요.');
+        switchTab('settings');
+        return;
+      }
+
+      state.extraction.loading = true;
+      clearMultiComposeError();
+      setMultiComposeMessage('선택 블록을 하나의 세로 이미지로 합친 뒤 Gemini OCR을 요청하는 중입니다.', 'info');
+      renderMultiComposeUi();
+      renderRegionUi();
+
+      let composed = null;
+      try {
+        composed = await composeMultiBlocksImage();
+        const rawResponseText = await requestGeminiOcr(composed.base64, composed.mimeType, MULTI_COMPOSE_OCR_PROMPT);
+        state.multiCompose.rawResponse = rawResponseText;
+        renderMultiComposeFeedback();
+        const parseResult = parseGeminiResponse(rawResponseText);
+        if (parseResult.parsed) {
+          parseResult.parsed.imageData = composed.dataUrl;
+          parseResult.parsed.sourceImageName = composed.sourceImageName;
+          applyExtractedProblem(parseResult.parsed);
+          setMultiComposeMessage('조합 OCR 결과를 편집 폼에 반영했습니다. 필요한 부분을 수정한 뒤 저장하세요.', parseResult.usedFallback ? 'warning' : 'info');
+          showToast('멀티 이미지 조합 OCR 결과를 반영했습니다.');
+        } else {
+          applyManualFallback(rawResponseText, {
+            imageData: composed.dataUrl,
+            sourceImageName: composed.sourceImageName
+          });
+          setMultiComposeError('응답 JSON 파싱에 실패했습니다. 수동 입력 폼에 조합 OCR 원문을 넣어 두었습니다.');
+          showToast('조합 OCR JSON 파싱에 실패했습니다.');
+        }
+      } catch (error) {
+        console.error(error);
+        state.multiCompose.rawResponse = '';
+        renderMultiComposeFeedback();
+        setMultiComposeError('블록 조합 OCR에 실패했습니다. ' + String(error.message || error));
+      } finally {
+        state.extraction.loading = false;
+        renderMultiComposeUi();
+        renderRegionUi();
+      }
+    }
+
+    async function composeMultiBlocksImage() {
+      const orderedBlocks = getOrderedMultiBlocks();
+      if (!orderedBlocks.length) throw new Error('조합할 블록이 없습니다.');
+      const spacing = 18;
+      const imageCache = {};
+      let totalHeight = 0;
+      let maxWidth = 0;
+
+      for (let i = 0; i < orderedBlocks.length; i += 1) {
+        const block = orderedBlocks[i];
+        const upload = state.multiCompose.uploads.find(function(item) { return item.id === block.imageId; });
+        if (!upload) throw new Error('원본 이미지를 찾을 수 없는 블록이 있습니다.');
+        if (!imageCache[upload.id]) {
+          const image = new Image();
+          image.src = upload.dataUrl;
+          await image.decode();
+          imageCache[upload.id] = image;
+        }
+        totalHeight += block.height;
+        if (i < orderedBlocks.length - 1) totalHeight += spacing;
+        maxWidth = Math.max(maxWidth, block.width);
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, maxWidth);
+      canvas.height = Math.max(1, totalHeight);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      let currentY = 0;
+      orderedBlocks.forEach(function(block, index) {
+        const image = imageCache[block.imageId];
+        ctx.drawImage(image, block.x, block.y, block.width, block.height, 0, currentY, block.width, block.height);
+        currentY += block.height;
+        if (index < orderedBlocks.length - 1) currentY += spacing;
+      });
+
+      const dataUrl = canvas.toDataURL('image/png');
+      return {
+        mimeType: 'image/png',
+        dataUrl: dataUrl,
+        base64: dataUrl.split(',')[1],
+        sourceImageName: buildMultiComposeSourceName(orderedBlocks)
+      };
+    }
+
+    function buildMultiComposeSourceName(blocks) {
+      const uniqueNames = uniqueValues(blocks.map(function(block) { return block.sourceImageName; }).filter(Boolean));
+      return uniqueNames.length ? 'multi-compose: ' + uniqueNames.join(', ') : 'multi-compose';
+    }
+
+    function getCurrentSourceImageNameFallback() {
+      if (state.addMode === 'multi-compose' && state.multiCompose.selectedBlocks.length) {
+        return buildMultiComposeSourceName(getOrderedMultiBlocks());
+      }
+      return state.upload.fileName || '';
     }
 
     async function handleRegionExtractClick() {
@@ -1912,11 +2792,15 @@ Return ONLY the JSON object.`;
       normalized.id = state.editor.id || '';
       normalized.createdAt = state.editor.createdAt || '';
       normalized.updatedAt = state.editor.updatedAt || '';
-      normalized.sourceImageName = state.upload.fileName || state.editor.sourceImageName || '';
-      normalized.imageData = state.upload.dataUrl || state.editor.imageData || '';
+      normalized.sourceImageName = state.editor.sourceImageName || state.upload.fileName || '';
+      normalized.imageData = state.editor.imageData || state.upload.dataUrl || '';
       normalized.questionNumber = String(payload.questionNumber || '').trim();
       normalized.questionType = normalizeQuestionType(payload.questionType);
-      normalized.questionText = String(payload.questionText || '').trim();
+      normalized.passage = String(payload.passage || '').trim();
+      normalized.question = String(payload.question || '').trim();
+      const legacyQuestionText = String(payload.questionText || '').trim();
+      if (!normalized.passage && !normalized.question && legacyQuestionText) normalized.question = legacyQuestionText;
+      normalized.questionText = composeQuestionText(normalized.passage, normalized.question) || legacyQuestionText;
       normalized.choices = Array.isArray(payload.choices) ? payload.choices.map(function(choice) { return String(choice || '').trim(); }).filter(Boolean) : [];
       if (!normalized.choices.length) normalized.choices = ['', '', '', ''];
       normalized.answer = String(payload.answer || '').trim();
@@ -1991,7 +2875,7 @@ Return ONLY the JSON object.`;
 
       els['multi-review-list'].innerHTML = state.multi.items.map(function(item, index) {
         const checked = state.multi.selectedIds.includes(item._multiTempId) ? ' checked' : '';
-        const excerpt = shorten(item.questionText || item.rawText || '내용 없음', 180);
+        const excerpt = shorten(getProblemTitleText(item) || item.rawText || '내용 없음', 180);
         return [
           '<div class="multi-review-item">',
           '<div class="multi-review-item-header">',
@@ -2050,8 +2934,8 @@ Return ONLY the JSON object.`;
         normalized.id = generateId();
         normalized.createdAt = now;
         normalized.updatedAt = now;
-        normalized.imageData = state.upload.dataUrl || normalized.imageData || '';
-        normalized.sourceImageName = state.upload.fileName || normalized.sourceImageName || '';
+        normalized.imageData = normalized.imageData || state.upload.dataUrl || '';
+        normalized.sourceImageName = normalized.sourceImageName || state.upload.fileName || '';
         normalized.stats = createEmptyProblem().stats;
         await dbPut(STORE_PROBLEMS, normalized);
       }
@@ -2084,12 +2968,15 @@ Return ONLY the JSON object.`;
       updatePreview();
     }
 
-    function applyManualFallback(rawResponseText) {
+    function applyManualFallback(rawResponseText, overrides) {
       const fallback = cloneProblem(state.editor);
       fallback.rawText = String(rawResponseText || '').slice(0, 8000);
       fallback.needsReview = true;
       fallback.status = 'review';
-      if (!fallback.questionText && fallback.rawText) fallback.questionText = fallback.rawText.slice(0, 400);
+      if (!fallback.question && !fallback.questionText && fallback.rawText) fallback.question = fallback.rawText.slice(0, 400);
+      fallback.questionText = composeQuestionText(fallback.passage, fallback.question) || fallback.questionText;
+      if (overrides && overrides.imageData) fallback.imageData = overrides.imageData;
+      if (overrides && overrides.sourceImageName) fallback.sourceImageName = overrides.sourceImageName;
       state.editor = normalizeProblem(fallback);
       hydrateEditor(state.editor);
       updatePreview();
@@ -2103,7 +2990,8 @@ Return ONLY the JSON object.`;
       els['question-type'].value = normalized.questionType;
       els['subject'].value = normalized.subject;
       els['tags'].value = normalized.tags.join(', ');
-      els['question-text'].value = normalized.questionText;
+      els['passage-text'].value = normalized.passage;
+      els['question-field'].value = normalized.question || normalized.questionText;
       els['answer'].value = normalized.answer;
       els['source-image-name'].value = normalized.sourceImageName;
       els['explanation'].value = normalized.explanation;
@@ -2168,8 +3056,8 @@ Return ONLY the JSON object.`;
       normalized.id = normalized.id || generateId();
       normalized.createdAt = normalized.createdAt || now;
       normalized.updatedAt = now;
-      normalized.imageData = state.upload.dataUrl || normalized.imageData || '';
-      normalized.sourceImageName = normalized.sourceImageName || state.upload.fileName || '';
+      normalized.imageData = normalized.imageData || state.upload.dataUrl || '';
+      normalized.sourceImageName = normalized.sourceImageName || getCurrentSourceImageNameFallback();
       await dbPut(STORE_PROBLEMS, normalized);
       await refreshProblems();
       state.editor = cloneProblem(normalized);
@@ -2187,7 +3075,9 @@ Return ONLY the JSON object.`;
       draft.questionType = els['question-type'].value;
       draft.subject = els['subject'].value.trim();
       draft.tags = parseTags(els['tags'].value);
-      draft.questionText = els['question-text'].value.trim();
+      draft.passage = els['passage-text'].value.trim();
+      draft.question = els['question-field'].value.trim();
+      draft.questionText = composeQuestionText(draft.passage, draft.question);
       draft.choices = Array.from(els['choices-editor'].querySelectorAll('[data-choice-index]')).map(function(input) { return input.value.trim(); });
       draft.answer = els['answer'].value.trim();
       draft.sourceImageName = els['source-image-name'].value.trim();
@@ -2197,13 +3087,13 @@ Return ONLY the JSON object.`;
       draft.starred = els['editor-starred'].checked;
       draft.confidence = els['editor-confidence'].value === '' ? '' : clampNumber(els['editor-confidence'].value, 0, 100);
       draft.needsReview = els['editor-needs-review'].checked;
-      draft.imageData = state.upload.dataUrl || draft.imageData || '';
+      draft.imageData = draft.imageData || state.upload.dataUrl || '';
       draft.stats = draft.stats || createEmptyProblem().stats;
       return draft;
     }
 
     function validateProblem(problem) {
-      if (!problem.questionText) return '문제 본문은 비워둘 수 없습니다.';
+      if (!problem.questionText) return '문제는 비워둘 수 없습니다.';
       if (problem.questionType === 'multiple-choice') {
         const filledChoices = problem.choices.filter(Boolean);
         if (filledChoices.length < 2) return '객관식 문제는 최소 2개 이상의 선택지가 필요합니다.';
@@ -2268,7 +3158,7 @@ Return ONLY the JSON object.`;
 
       if (filters.search.trim()) {
         const query = filters.search.trim().toLowerCase();
-        items = items.filter(function(problem) { return problem.questionText.toLowerCase().includes(query); });
+        items = items.filter(function(problem) { return getProblemSearchText(problem).toLowerCase().includes(query); });
       }
       if (filters.subject !== 'all') items = items.filter(function(problem) { return problem.subject === filters.subject; });
       if (filters.tag !== 'all') items = items.filter(function(problem) { return problem.tags.includes(filters.tag); });
@@ -2329,7 +3219,8 @@ Return ONLY the JSON object.`;
 
     function renderProblemCard(problem) {
       const problemId = escapeAttribute(problem.id);
-      const excerpt = problem.questionText.length > 160 ? problem.questionText.slice(0, 160) + '...' : problem.questionText;
+      const titleText = shorten(getProblemTitleText(problem), 160);
+      const cardHeading = problem.questionNumber ? '문항 ' + problem.questionNumber : titleText;
       const accuracy = getAccuracy(problem);
       const tags = problem.tags.slice(0, 4).map(function(tag) { return '<span class="chip">#' + escapeHtml(tag) + '</span>'; }).join('');
       const lastSolved = problem.stats.lastSolvedAt ? formatDate(problem.stats.lastSolvedAt) : '아직 풀이 기록 없음';
@@ -2346,7 +3237,8 @@ Return ONLY the JSON object.`;
         '</div>',
         '<label class="problem-select-toggle"><input type="checkbox" data-select-id="' + problemId + '"' + (isSelected ? ' checked' : '') + ' /><span>선택</span></label>',
         '</div>',
-        '<h3>' + escapeHtml(excerpt) + '</h3>',
+        '<h3>' + escapeHtml(cardHeading || '문제') + '</h3>',
+        renderProblemTextSections(problem, true),
         '<p>' + escapeHtml(problem.answer ? '정답: ' + problem.answer : '정답 미입력') + '</p>',
         '<div class="meta-row"><span class="chip">시도 ' + problem.stats.attempts + '회</span><span class="chip">정답률 ' + accuracy + '%</span><span class="chip">최근 풀이 ' + escapeHtml(lastSolved) + '</span>' + (isRecentWrong(problem) ? '<span class="chip">최근 오답</span>' : '') + '</div>',
         tags ? '<div class="meta-row">' + tags + '</div>' : '',
@@ -2544,13 +3436,13 @@ Return ONLY the JSON object.`;
         return;
       }
       els['solve-list'].innerHTML = pool.slice(0, 12).map(function(problem) {
-        return '<div class="solve-list-item ' + (problem.id === state.solve.selectedProblemId ? 'active' : '') + '" data-solve-id="' + problem.id + '"><div class="badge-row"><span class="badge ' + (problem.status === 'correct' ? 'correct' : 'review') + '">' + (problem.status === 'correct' ? '맞춤' : '복습') + '</span>' + (problem.starred ? '<span class="badge starred">별표</span>' : '') + '</div><strong>' + escapeHtml(shorten(problem.questionText, 80)) + '</strong><span class="muted">시도 ' + problem.stats.attempts + '회 · 최근 ' + escapeHtml(problem.stats.lastSolvedAt ? formatDate(problem.stats.lastSolvedAt) : '미풀이') + '</span></div>';
+        return '<div class="solve-list-item ' + (problem.id === state.solve.selectedProblemId ? 'active' : '') + '" data-solve-id="' + problem.id + '"><div class="badge-row"><span class="badge ' + (problem.status === 'correct' ? 'correct' : 'review') + '">' + (problem.status === 'correct' ? '맞춤' : '복습') + '</span>' + (problem.starred ? '<span class="badge starred">별표</span>' : '') + '</div><strong>' + escapeHtml(shorten(formatQuestionHeading(problem, getProblemTitleText(problem)), 80)) + '</strong><span class="muted">시도 ' + problem.stats.attempts + '회 · 최근 ' + escapeHtml(problem.stats.lastSolvedAt ? formatDate(problem.stats.lastSolvedAt) : '미풀이') + '</span></div>';
       }).join('');
     }
 
     function setSolveSelectOptions(pool) {
       const options = ['<option value="">문제를 선택하세요</option>'].concat(pool.map(function(problem) {
-        return '<option value="' + problem.id + '"' + (problem.id === state.solve.selectedProblemId ? ' selected' : '') + '>' + escapeHtml(shorten(problem.questionText, 80)) + '</option>';
+        return '<option value="' + problem.id + '"' + (problem.id === state.solve.selectedProblemId ? ' selected' : '') + '>' + escapeHtml(shorten(formatQuestionHeading(problem, getProblemTitleText(problem)), 80)) + '</option>';
       }));
       els['solve-select'].innerHTML = options.join('');
     }
@@ -2593,7 +3485,7 @@ Return ONLY the JSON object.`;
 
       els['solve-empty'].classList.add('hidden');
       els['solve-content'].classList.remove('hidden');
-      els['solve-question-text'].textContent = problem.questionText;
+      els['solve-question-text'].textContent = formatQuestionForSolve(problem);
       els['solve-edit-answer'].value = problem.answer;
       els['solve-edit-status'].value = problem.status;
       els['subjective-answer'].value = state.solve.selectedAnswer;
@@ -2896,6 +3788,56 @@ Return ONLY the JSON object.`;
       const num = Number(value);
       if (!Number.isFinite(num)) return '';
       return Math.max(min, Math.min(max, Math.round(num)));
+    }
+
+    function formatQuestionHeading(problem, fallbackText) {
+      const prefix = problem && problem.questionNumber ? '[' + String(problem.questionNumber).trim() + '] ' : '';
+      const text = fallbackText || getProblemTitleText(problem) || '문제';
+      return prefix + text;
+    }
+
+    function getProblemTitleText(problem) {
+      if (!problem) return '';
+      return String(problem.question || problem.questionText || problem.passage || '').trim();
+    }
+
+    function getProblemSearchText(problem) {
+      if (!problem) return '';
+      return [
+        problem.passage,
+        problem.question,
+        problem.questionText,
+        Array.isArray(problem.choices) ? problem.choices.join('\n') : '',
+        problem.rawText
+      ].join('\n');
+    }
+
+    function renderProblemTextSections(problem, compact) {
+      const passage = String(problem && problem.passage || '').trim();
+      const question = String(problem && (problem.question || (!passage ? problem.questionText : '')) || '').trim();
+      const choices = problem && Array.isArray(problem.choices) ? problem.choices.filter(Boolean) : [];
+      const maxText = compact ? 220 : 1000;
+      const maxChoice = compact ? 90 : 1000;
+      const parts = [];
+      if (passage) parts.push('<p class="problem-section"><strong>지문</strong><br />' + escapeHtml(shorten(passage, maxText)) + '</p>');
+      if (question) parts.push('<p class="problem-section"><strong>문제</strong><br />' + escapeHtml(shorten(question, maxText)) + '</p>');
+      if (!passage && !question && problem && problem.questionText) parts.push('<p class="problem-section">' + escapeHtml(shorten(problem.questionText, maxText)) + '</p>');
+      if (choices.length) {
+        parts.push('<p class="problem-section"><strong>선택지</strong><br />' + choices.map(function(choice, index) {
+          return escapeHtml(String(index + 1) + '. ' + shorten(choice, maxChoice));
+        }).join('<br />') + '</p>');
+      }
+      return parts.join('');
+    }
+
+    function formatQuestionForSolve(problem) {
+      const parts = problem && problem.questionNumber ? ['[' + String(problem.questionNumber).trim() + ']'] : [];
+      const passage = String(problem && problem.passage || '').trim();
+      const question = String(problem && (problem.question || (!passage ? problem.questionText : '')) || '').trim();
+      if (passage) parts.push('지문\n' + passage);
+      if (question) parts.push('문제\n' + question);
+      if (!passage && !question && problem && problem.questionText) parts.push(problem.questionText);
+      return parts.filter(Boolean).join('\n\n');
     }
 
     function shorten(text, maxLength) {
